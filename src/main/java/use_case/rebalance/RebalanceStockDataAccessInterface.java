@@ -1,6 +1,7 @@
 package use_case.rebalance;
 
 import use_case.dashboard.PriceUnavailableException;
+import use_case.MarketPriceSource;
 
 /**
  * The market data the Rebalancing Planner use case needs: the current price
@@ -9,7 +10,7 @@ import use_case.dashboard.PriceUnavailableException;
  * so the shared Alpha Vantage gateway implements both and UC5 reuses its
  * cached quotes.
  */
-public interface RebalanceStockDataAccessInterface {
+public interface RebalanceStockDataAccessInterface extends MarketPriceSource {
 
     /**
      * Returns the current price per share of a security.

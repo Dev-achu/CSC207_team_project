@@ -97,6 +97,11 @@ public class RebalanceInteractor implements RebalanceInputBoundary {
             presenter.prepareFailView("Your portfolio is empty. Add holdings before planning a rebalance.");
             return;
         }
+        if (use_case.PortfolioQuoteCurrency.mixesMarkets(portfolio.getHoldings().stream()
+                .map(holding -> holding.getSecurity().getTicker()))) {
+            presenter.prepareFailView(use_case.PortfolioQuoteCurrency.MIXED_MARKETS);
+            return;
+        }
 
         // 3. Get a current price for every holding, falling back to the last traded price.
         Map<String, Double> prices = new HashMap<>();
@@ -104,7 +109,11 @@ public class RebalanceInteractor implements RebalanceInputBoundary {
         for (Holding holding : portfolio.getHoldings()) {
             String ticker = holding.getSecurity().getTicker();
             try {
-                prices.put(ticker, stockDataAccess.getCurrentPrice(ticker));
+                use_case.MarketPriceSource.Price price = stockDataAccess.getMarketPrice(ticker);
+                prices.put(ticker, price.close);
+                if (price.saved) {
+                    stalePriceTickers.add(ticker);
+                }
             } catch (PriceUnavailableException e) {
                 prices.put(ticker, portfolio.getLastTradePrice(ticker));
                 stalePriceTickers.add(ticker);

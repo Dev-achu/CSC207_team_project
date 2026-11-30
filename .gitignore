@@ -43,6 +43,10 @@ users.json
 *.db
 *.sqlite
 *.sqlite3
+*.db-journal
+*.db-shm
+*.db-wal
+/market-data/
 
 ### UC2 saved portfolios ###
 portfolios.json

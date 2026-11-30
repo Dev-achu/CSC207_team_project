@@ -8,6 +8,7 @@ import interface_adapter.rebalance.RebalanceState;
 import interface_adapter.rebalance.RebalanceViewModel;
 import interface_adapter.rebalance.TradeTableRow;
 import view.common.AppStyle;
+import view.common.SessionTask;
 import view.common.CardPanel;
 import view.common.StyledButton;
 
@@ -89,6 +90,7 @@ public class RebalanceView extends JPanel {
     private final RebalanceController controller;
     private final RebalanceViewModel viewModel;
     private final LoggedInViewModel loggedInViewModel;
+    private final SessionTask marketTask;
 
     private final JLabel userLabel = new JLabel(" ");
 
@@ -139,6 +141,7 @@ public class RebalanceView extends JPanel {
         this.controller = controller;
         this.viewModel = viewModel;
         this.loggedInViewModel = loggedInViewModel;
+        marketTask = new SessionTask(loggedInViewModel);
 
         for (int i = 0; i < targetFields.length; i++) {
             targetFields[i] = new JTextField(5);
@@ -188,12 +191,17 @@ public class RebalanceView extends JPanel {
         for (JTextField field : targetFields) {
             field.getDocument().addDocumentListener(totalUpdater);
         }
-        viewModel.addPropertyChangeListener(e -> onEdt(() -> show((RebalanceState) e.getNewValue())));
+        viewModel.addPropertyChangeListener(e -> marketTask.publishForOwner(() -> show((RebalanceState) e.getNewValue())));
         loggedInViewModel.addPropertyChangeListener(
                 e -> onEdt(() -> sessionChanged((LoggedInState) e.getNewValue())));
 
         resetForm();
         sessionChanged(loggedInViewModel.getState());
+    }
+
+    /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
+    public void enableBackgroundMarketData() {
+        marketTask.enableBackground();
     }
 
     public String getViewName() {
@@ -204,6 +212,9 @@ public class RebalanceView extends JPanel {
 
     /** Reads the form and asks the controller for a plan. */
     private void plan() {
+        if (marketTask.isRunning()) {
+            return;
+        }
         String username = loggedInViewModel.getState().getUsername();
         if (username.isEmpty()) {
             showError("Please log in to plan a rebalance.");
@@ -227,7 +238,10 @@ public class RebalanceView extends JPanel {
             showError("The drift threshold must be a number, like 5.");
             return;
         }
-        controller.execute(username, targets, threshold);
+        marketTask.run(() -> controller.execute(username, targets, threshold), busy -> {
+            planButton.setEnabled(!busy);
+            planButton.setText(busy ? "Planning..." : "Plan rebalance");
+        }, () -> showError("Unable to complete the rebalancing plan."));
     }
 
     /** Clears old results when someone logs in or out. */

@@ -3,11 +3,13 @@ package app;
 import data_access.AlphaVantageStockDataAccess;
 import data_access.DatabaseConnection;
 import data_access.DatabaseInflationDataGateway;
+import data_access.DatabaseMarketDataCache;
 import data_access.DatabasePortfolioRepository;
 import data_access.DatabaseUserRepository;
 import data_access.DemoInflationDataGateway;
 import data_access.DemoStockDataAccess;
 import data_access.FallbackStockDataAccess;
+import data_access.MarketHistoryImport;
 import data_access.account.Pbkdf2PasswordHasher;
 import entity.Transaction;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,7 @@ import javax.swing.text.JTextComponent;
 import java.awt.Component;
 import java.awt.Container;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -193,6 +196,107 @@ class AppIntegrationTest {
         assertEquals("logged in", onEdt(restartedScreens::getCurrentScreen));
         assertEquals("$6,080.00", text(restartedScreens, "dashboardTotal"));
         assertEquals("3 holdings", text(restartedScreens, "dashboardHoldingsCount"));
+    }
+
+    /** Runs the integrated app's background market operations using imported prices and no API key. */
+    @Test
+    void importedMarketDataSupportsAnOfflinePurchaseValuationAndComparison() throws Exception {
+        Path databaseFile = tempDir.resolve("offline.db");
+        Path input = tempDir.resolve("closes.tsv");
+        LocalDate start = LocalDate.of(2025, 11, 7);
+        LocalDate end = LocalDate.of(2026, 1, 9);
+        String retrieved = end.plusDays(1) + "T00:00:00Z\n";
+        StringBuilder fixture = new StringBuilder("ticker\ttrading_date\tclose\tretrieved_at\n");
+        for (LocalDate tradingDay = start; tradingDay.isBefore(end); tradingDay = tradingDay.plusWeeks(1)) {
+            fixture.append("AAPL\t").append(tradingDay).append("\t100\t").append(retrieved);
+            fixture.append("SPY\t").append(tradingDay).append("\t500\t").append(retrieved);
+        }
+        fixture.append("AAPL\t").append(end).append("\t120\t").append(retrieved);
+        fixture.append("SPY\t").append(end).append("\t550\t").append(retrieved);
+        Files.writeString(input, fixture);
+        MarketHistoryImport.main(new String[]{databaseFile.toString(), "Authorized fixture", input.toString()});
+        DatabaseConnection database = new DatabaseConnection(databaseFile);
+        DatabasePortfolioRepository portfolios = new DatabasePortfolioRepository(database);
+        AlphaVantageStockDataAccess primary = new AlphaVantageStockDataAccess("", new DatabaseMarketDataCache(database));
+        FallbackStockDataAccess market = new FallbackStockDataAccess(primary, null,
+                new DatabaseInflationDataGateway(database), null);
+        AccountViewManager screens = onEdt(() -> AccountApp.createScreens(new DatabaseUserRepository(database),
+                new Pbkdf2PasswordHasher(), portfolios, market, market, market, market, market, true));
+        click(screens, "toSignupButton");
+        type(screens, "signupUsername", "offline-user");
+        type(screens, "signupPassword", "secret123");
+        click(screens, "signupButton");
+        JTabbedPane tabs = onEdt(() -> (JTabbedPane) find(screens, "featureTabs"));
+        onEdt(() -> {
+            tabs.setSelectedIndex(1);
+            return null;
+        });
+        type(screens, "lookupTicker", "AAPL");
+        CountDownLatch quoted = expectText(screens, "lookupQuote", "Latest close: 120.00 (" + end + ")");
+        click(screens, "lookupSearchButton");
+        assertTrue(quoted.await(5, TimeUnit.SECONDS));
+        assertTrue(text(screens, "lookupStatus").contains("Authorized fixture (saved closing prices)"));
+        CountDownLatch purchaseReady = new CountDownLatch(1);
+        onEdt(() -> {
+            AbstractButton add = (AbstractButton) find(screens, "lookupAddButton");
+            if (add.isEnabled()) {
+                purchaseReady.countDown();
+            }
+            add.addPropertyChangeListener("enabled", event -> {
+                if (Boolean.TRUE.equals(event.getNewValue())) {
+                    purchaseReady.countDown();
+                }
+            });
+            return null;
+        });
+        assertTrue(purchaseReady.await(5, TimeUnit.SECONDS));
+        click(screens, "lookupAddButton");
+        type(screens, "lookupPurchaseDate", start.toString());
+        CountDownLatch valued = expectText(screens, "dashboardTotal", "$120.00");
+        click(screens, "lookupRecordPurchase");
+        assertTrue(valued.await(5, TimeUnit.SECONDS));
+        assertTrue(text(screens, "dashboardMessage").contains("last known price"));
+        assertEquals(1, portfolios.findByOwner("offline-user").getTransactions().size());
+
+        onEdt(() -> {
+            tabs.setSelectedIndex(2);
+            return null;
+        });
+        type(screens, "performanceStart", start.toString());
+        type(screens, "performanceEnd", end.toString());
+        CountDownLatch compared = expectText(screens, "performancePortfolioReturn", "20.00%");
+        click(screens, "performanceCompareButton");
+        assertTrue(compared.await(5, TimeUnit.SECONDS), "Comparison did not return 20.00%");
+        onEdt(() -> {
+            tabs.setSelectedIndex(3);
+            return null;
+        });
+        type(screens, "rebalanceTargetSTOCK", "50");
+        type(screens, "rebalanceTargetBOND", "0");
+        type(screens, "rebalanceTargetCOMMODITY", "0");
+        type(screens, "rebalanceTargetCASH", "50");
+        type(screens, "rebalanceThreshold", "5");
+        CountDownLatch planned = expectText(screens, "rebalanceTotalValue", "$120.00");
+        click(screens, "rebalancePlanButton");
+        assertTrue(planned.await(5, TimeUnit.SECONDS));
+        assertTrue(text(screens, "rebalanceWarning").contains("last known price"));
+    }
+
+    /** Signals when a label displays the expected worker result. */
+    private static CountDownLatch expectText(Container root, String component, String expected) throws Exception {
+        return onEdt(() -> {
+            CountDownLatch ready = new CountDownLatch(1);
+            JLabel label = (JLabel) find(root, component);
+            if (expected.equals(label.getText())) {
+                ready.countDown();
+            }
+            label.addPropertyChangeListener("text", event -> {
+                if (expected.equals(event.getNewValue())) {
+                    ready.countDown();
+                }
+            });
+            return ready;
+        });
     }
 
     /** Records a buy through the Dashboard form. */

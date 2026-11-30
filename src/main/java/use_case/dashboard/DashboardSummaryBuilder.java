@@ -3,6 +3,8 @@ package use_case.dashboard;
 import entity.AssetClass;
 import entity.Holding;
 import entity.Portfolio;
+import use_case.MarketPriceSource;
+import use_case.PortfolioQuoteCurrency;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +39,11 @@ final class DashboardSummaryBuilder {
         for (Holding holding : portfolio.getHoldings()) {
             String ticker = holding.getSecurity().getTicker();
             try {
-                prices.put(ticker, stockDataAccess.getCurrentPrice(ticker));
+                MarketPriceSource.Price price = stockDataAccess.getMarketPrice(ticker);
+                prices.put(ticker, price.close);
+                if (price.saved) {
+                    stalePriceTickers.add(ticker);
+                }
             } catch (PriceUnavailableException e) {
                 prices.put(ticker, portfolio.getLastTradePrice(ticker));
                 stalePriceTickers.add(ticker);
@@ -69,5 +75,10 @@ final class DashboardSummaryBuilder {
      */
     static AddTransactionOutputData empty() {
         return new AddTransactionOutputData(0, new LinkedHashMap<>(), new ArrayList<>(), new ArrayList<>());
+    }
+
+    /** Reports an unavailable total while still allowing a trade to have succeeded. */
+    static AddTransactionOutputData mixedMarkets() {
+        return new AddTransactionOutputData(0, Map.of(), List.of(), List.of(), PortfolioQuoteCurrency.MIXED_MARKETS);
     }
 }

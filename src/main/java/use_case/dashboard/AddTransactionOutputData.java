@@ -12,6 +12,7 @@ public class AddTransactionOutputData {
     private final Map<String, Double> allocation;
     private final List<HoldingSummary> holdings;
     private final List<String> stalePriceTickers;
+    private final String valuationNotice;
 
     /**
      * Creates the output data.
@@ -24,10 +25,21 @@ public class AddTransactionOutputData {
      */
     public AddTransactionOutputData(double totalValue, Map<String, Double> allocation,
                                     List<HoldingSummary> holdings, List<String> stalePriceTickers) {
+        this(totalValue, allocation, holdings, stalePriceTickers, "");
+    }
+
+    AddTransactionOutputData(double totalValue, Map<String, Double> allocation,
+                             List<HoldingSummary> holdings, List<String> stalePriceTickers, String valuationNotice) {
         this.totalValue = totalValue;
         this.allocation = allocation;
         this.holdings = holdings;
         this.stalePriceTickers = stalePriceTickers;
+        this.valuationNotice = valuationNotice;
+    }
+
+    /** Explains why a saved portfolio cannot be valued in a single currency. */
+    public String getValuationNotice() {
+        return valuationNotice;
     }
 
     public double getTotalValue() {

@@ -36,6 +36,9 @@ public class StockLookupInteractor implements StockLookupInputBoundary {
             if (result.isDemoData()) {
                 notice.add("Showing simulated demo prices.");
             }
+            if (!result.getSourceNotice().isEmpty()) {
+                notice.add(result.getSourceNotice());
+            }
             if (!reason.isEmpty()) {
                 notice.add("Showing cached data. " + reason);
             }

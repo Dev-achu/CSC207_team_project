@@ -66,6 +66,11 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
             presenter.prepareFailView("Portfolio has no history in the selected date range.");
             return;
         }
+        if (use_case.PortfolioQuoteCurrency.mixesMarkets(portfolio.getTransactions().stream()
+                .filter(trade -> !trade.getDate().isAfter(endDate)).map(trade -> trade.getSecurity().getTicker()))) {
+            presenter.prepareFailView(use_case.PortfolioQuoteCurrency.MIXED_MARKETS);
+            return;
+        }
 
         // 3. Fetch benchmark and CPI series over the same range.
         Benchmark benchmark = stockDataAccess.getBenchmarkSeries(benchmarkSymbol, startDate, endDate);
@@ -83,6 +88,28 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
         // 4. Load price history for all securities held or traded up to endDate.
         Map<String, List<PricePoint>> securityPrices = loadSecurityPriceHistories(
                 portfolio, startDate, endDate);
+        if (stockDataAccess.requiresCoverageCheck()) {
+            if (!coversTradingRange(benchmark.getSeries(), startDate, endDate)) {
+                presenter.prepareFailView("Market history only partially covers the requested benchmark period.");
+                return;
+            }
+            Map<String, LocalDate> firstTradeDates = new HashMap<>();
+            for (Transaction trade : portfolio.getTransactions()) {
+                if (trade.getDate().isAfter(endDate)) {
+                    continue;
+                }
+                firstTradeDates.merge(trade.getSecurity().getTicker(), trade.getDate(),
+                        (first, next) -> first.isBefore(next) ? first : next);
+            }
+            for (Map.Entry<String, LocalDate> trade : firstTradeDates.entrySet()) {
+                LocalDate firstRequiredDay = trade.getValue().isAfter(startDate) ? trade.getValue() : startDate;
+                if (!coversTradingRange(securityPrices.get(trade.getKey()), firstRequiredDay, endDate)) {
+                    presenter.prepareFailView("Market history for " + trade.getKey()
+                            + " does not cover the requested holding period.");
+                    return;
+                }
+            }
+        }
 
         // 5. Compute nominal returns, inflation rate, and inflation-adjusted (real) returns.
         double startPortfolioValue = computePortfolioValueAt(portfolio, startDate, securityPrices);
@@ -114,6 +141,25 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
                 beatingBenchmark,
                 beatingInflation,
                 series));
+    }
+
+    /** Allows a week for weekends, exchange holidays, and weekly benchmark observations. */
+    private boolean coversTradingRange(List<PricePoint> prices, LocalDate start, LocalDate end) {
+        List<PricePoint> inRange = prices.stream()
+                .filter(point -> !point.getDate().isBefore(start) && !point.getDate().isAfter(end))
+                .sorted(java.util.Comparator.comparing(PricePoint::getDate))
+                .collect(java.util.stream.Collectors.toList());
+        if (inRange.isEmpty() || (!start.equals(end) && inRange.size() < 2)
+                || inRange.get(0).getDate().isAfter(start.plusDays(7))
+                || inRange.get(inRange.size() - 1).getDate().isBefore(end.minusDays(7))) {
+            return false;
+        }
+        for (int index = 1; index < inRange.size(); index++) {
+            if (inRange.get(index).getDate().isAfter(inRange.get(index - 1).getDate().plusDays(10))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -8,6 +8,7 @@ import interface_adapter.dashboard.DashboardViewModel;
 import interface_adapter.dashboard.HoldingTableRow;
 import interface_adapter.dashboard.LoadDashboardController;
 import view.common.AppStyle;
+import view.common.SessionTask;
 import view.common.CardPanel;
 import view.common.StyledButton;
 
@@ -72,6 +73,7 @@ public class DashboardView extends JPanel {
     private final LoadDashboardController loadDashboardController;
     private final DashboardViewModel dashboardViewModel;
     private final LoggedInViewModel loggedInViewModel;
+    private final SessionTask marketTask;
 
     private final JLabel userLabel = new JLabel(" ");
     private final JButton refreshButton = new StyledButton("Refresh prices", false);
@@ -102,6 +104,7 @@ public class DashboardView extends JPanel {
 
     /** True between clicking "Add transaction" and the result arriving. */
     private boolean waitingForAdd;
+    private boolean refreshQueued;
 
     /**
      * Creates the dashboard screen.
@@ -120,6 +123,7 @@ public class DashboardView extends JPanel {
         this.loadDashboardController = loadDashboardController;
         this.dashboardViewModel = dashboardViewModel;
         this.loggedInViewModel = loggedInViewModel;
+        marketTask = new SessionTask(loggedInViewModel);
 
         setBackground(AppStyle.PAGE);
         setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
@@ -143,7 +147,7 @@ public class DashboardView extends JPanel {
         refreshButton.addActionListener(e -> loadDashboard());
 
         dashboardViewModel.addPropertyChangeListener(
-                e -> onEdt(() -> show((DashboardState) e.getNewValue())));
+                e -> marketTask.publishForOwner(() -> show((DashboardState) e.getNewValue())));
         loggedInViewModel.addPropertyChangeListener(
                 e -> onEdt(() -> sessionChanged((LoggedInState) e.getNewValue())));
 
@@ -154,6 +158,11 @@ public class DashboardView extends JPanel {
         } else {
             showLoggedOut();
         }
+    }
+
+    /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
+    public void enableBackgroundMarketData() {
+        marketTask.enableBackground();
     }
 
     public String getViewName() {
@@ -173,6 +182,9 @@ public class DashboardView extends JPanel {
 
     /** Reads the form and asks the controller to add the transaction. */
     private void submitTransaction() {
+        if (marketTask.isRunning()) {
+            return;
+        }
         String username = loggedInViewModel.getState().getUsername();
         if (username.isEmpty()) {
             showError("Please log in to add transactions.");
@@ -200,8 +212,9 @@ public class DashboardView extends JPanel {
             return;
         }
         waitingForAdd = true;
-        addTransactionController.execute(username, tickerField.getText(),
-                (String) typeBox.getSelectedItem(), quantity, price, date);
+        String ticker = tickerField.getText();
+        String type = (String) typeBox.getSelectedItem();
+        runMarketTask(() -> addTransactionController.execute(username, ticker, type, quantity, price, date));
     }
 
     /** Asks the controller to show the logged-in user's current dashboard. */
@@ -211,11 +224,33 @@ public class DashboardView extends JPanel {
             showLoggedOut();
             return;
         }
-        loadDashboardController.execute(username);
+        if (marketTask.isRunning()) {
+            refreshQueued = true;
+            return;
+        }
+        runMarketTask(() -> loadDashboardController.execute(username));
+    }
+
+    /** Serializes dashboard refreshes and writes, including refreshes requested on account switches. */
+    private void runMarketTask(Runnable task) {
+        marketTask.run(task, busy -> {
+            addButton.setEnabled(!busy);
+            refreshButton.setEnabled(!busy);
+            if (busy) {
+                showBanner("Loading portfolio data...", AppStyle.MUTED, AppStyle.CARD);
+            } else if (refreshQueued) {
+                refreshQueued = false;
+                loadDashboard();
+            }
+        }, () -> {
+            waitingForAdd = false;
+            showError("Unable to complete the portfolio operation.");
+        });
     }
 
     /** Loads the new user's dashboard on log in; clears the screen on log out. */
     private void sessionChanged(LoggedInState session) {
+        waitingForAdd = false;
         if (session.isLoggedIn()) {
             userLabel.setText("Signed in as " + session.getUsername());
             resetForm();

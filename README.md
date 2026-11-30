@@ -118,8 +118,8 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 ## Tech & APIs
 
 - **Language / UI:** Java 11+, Swing GUI
-- **Market data (UC2–UC5):** [Alpha Vantage](https://www.alphavantage.co/documentation/) provides the latest end-of-day quote, daily/weekly closes, and fundamentals, with automatic offline fallback to built-in demo market data (`AAPL`, `MSFT`, `GOOGL`, `SPY`, `BND`, `TLT`, `GLD`, `CASH`, `BIL`, `XIU`).
-- **Inflation data (UC4):** Pre-seeded U.S. BLS Consumer Price Index (CPI-U) monthly observations in SQLite (`DatabaseInflationDataGateway`), with Alpha Vantage CPI and demo CPI fallback.
+- **Market data (UC2–UC5):** [Alpha Vantage](https://www.alphavantage.co/documentation/) supplies end-of-day prices and fundamentals. The integrated app stores validated market observations in SQLite for offline use.
+- **Inflation data (UC4):** Pre-seeded U.S. BLS Consumer Price Index (CPI-U) monthly observations in SQLite (`DatabaseInflationDataGateway`), with Alpha Vantage CPI as a secondary source.
 - **Persistence:** SQLite (`portfolio_tracker.db` via `sqlite-jdbc`) for accounts (`DatabaseUserRepository`), portfolios (`DatabasePortfolioRepository`), and CPI observations (`DatabaseInflationDataGateway`), plus JSON file repository implementations (`FileUserRepository`, `FilePortfolioRepository`).
 - **Testing:** JUnit 5 (`junit-jupiter`), with stubbed/in-memory and temporary SQLite data access.
 - **API keys:** stored in a local `.env` file, never committed. See Setup.
@@ -127,7 +127,7 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 ## Setup & Running
 
 1. Clone the repo.
-2. (Optional) Copy `.env.example` to `.env` and set `ALPHAVANTAGE_API_KEY` to your Alpha Vantage key. If omitted or if the daily rate limit is reached, the app automatically falls back to built-in demo market data for standard tickers (`AAPL`, `MSFT`, `GOOGL`, `SPY`, `BND`, `TLT`, `GLD`, `CASH`, `BIL`, `XIU`).
+2. Copy `.env.example` to `.env` and set `ALPHAVANTAGE_API_KEY` for online access, or leave it blank to use locally saved data.
 3. Build and run the integrated application:
    ```bash
    mvn compile exec:java
@@ -140,7 +140,7 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 
 ### Run the integrated application
 
-1. Use Java 11 or newer and Maven. Copy `.env.example` to `.env` and set `ALPHAVANTAGE_API_KEY` to your Alpha Vantage key (or leave blank to use built-in demo tickers).
+1. Use Java 11 or newer and Maven. Configure the API key or import authorized observations as described below.
 2. Run `mvn compile exec:java`.
 3. Sign up or log in, then navigate across all four feature tabs in the signed-in workspace:
    - **Dashboard (UC2):** Add buy/sell transactions, view total portfolio market value, and inspect asset-class allocation.
@@ -150,9 +150,45 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 4. All user accounts and portfolio transactions are persisted automatically to `portfolio_tracker.db`.
 5. Run `mvn test` to verify all five use cases, interface adapters, views, and data access implementations.
 
-A new ticker can use up to three requests. Leave the app running between rehearsal and the demo if they are within an hour, keep the demo to a few tickers, and repeat those tickers to reuse the in-memory cache. The standard free key allows [25 requests per day](https://www.alphavantage.co/support/api-key/). Alpha Vantage also offers unlimited requests for verified educational projects. Keep the key in the environment or in the ignored `.env` file.
+### Market data and offline operation
 
-The performance adapter can share cached daily closes with lookup. For longer ranges it fetches weekly closes because the [free daily endpoint returns the latest 100 trading sessions](https://www.alphavantage.co/documentation/#daily). An uncached benchmark or holding needs one history request in the usual case. Missing fundamentals still appear as **Unavailable**.
+Stock Lookup derives the last close from the daily series and requests fundamentals separately. SQLite observations are shared across features and survive restarts. The app reuses recently retrieved prices for up to 18 hours and fundamentals for up to seven days. Longer comparisons can use weekly closes. When a refresh fails, the app uses suitable saved observations and identifies saved reference prices. Offline coverage depends on what you previously fetched or imported. Look up a supported ticker with your key to populate its cache, then leave the key blank to use saved data.
+
+The standard allowance and educational access options are described on [Alpha Vantage's support page](https://www.alphavantage.co/support/). The app pauses provider requests for a minute after temporary throttling, uses the HTTP retry interval when supplied in seconds, and waits up to 24 hours after an explicit daily quota message. These are retry intervals, independent of the provider's quota reset schedule.
+
+The app keeps price series separate by source. Returns use the provider's Close series and omit dividends. Yahoo Finance's Close can reflect splits, so avoid using an imported Yahoo series to value trades spanning a split unless your recorded trade quantities and prices are on the same split basis. Toronto aliases such as `XIU.TO` are normalized to `XIU.TRT`. Portfolio calculations block mixed quote markets and do not convert currencies. Benchmark returns are in each benchmark's native currency, and the default CPI is U.S. CPI. A comparison is unavailable when the saved series has insufficient endpoint coverage or a gap of more than ten days. Exchange holidays and weekly observations may leave short gaps.
+
+#### Import authorized historical observations
+
+Create a UTF-8 tab-separated file with the header `ticker<TAB>trading_date<TAB>close<TAB>retrieved_at`. Supply the actual trading date in ISO date format and the retrieval time in UTC ISO instant format. Use positive, finite unadjusted local-currency closes from a single authorized source per file. Each row represents an actual trading observation. The importer validates the file before writing and upserts observations without changing user accounts or portfolios. Reimport new rows to refresh the saved dataset.
+
+```powershell
+mvn compile exec:java "-Dexec.mainClass=data_access.MarketHistoryImport" "-Dexec.args=portfolio_tracker.db AuthorizedProvider market-data/prices.tsv"
+mvn compile exec:java
+mvn clean test
+```
+
+Only import or retain observations your license permits. Check the [Alpha Vantage terms](https://www.alphavantage.co/terms_of_service/) for local use and sharing rights. Keep downloaded data, private databases, and API keys out of Git.
+
+#### Import a Yahoo Finance CSV
+
+Open an eligible security in Yahoo Finance, select **Historical Data**, choose **Historical Prices** and **Daily** frequency, and download the CSV. Yahoo documents CSV downloads for eligible instruments with Gold access. Import each file with its ticker and the UTC instant you downloaded it. The import uses Yahoo's `Close` column and leaves missing prices blank in the historical series. [Yahoo Finance download instructions](https://help.yahoo.com/kb/SLN2311.html)
+
+```powershell
+$retrievedAt = (Get-Date).ToUniversalTime().ToString("o")
+mvn compile exec:java "-Dexec.mainClass=data_access.MarketHistoryImport" "-Dexec.args=portfolio_tracker.db --yahoo-csv XIU.TO market-data/XIU.TO.csv $retrievedAt"
+mvn compile exec:java
+```
+
+Run the timestamp command when you download the CSV, or substitute its actual UTC retrieval timestamp when importing an older file.
+
+#### Explicit simulated demo
+
+```powershell
+mvn compile exec:java "-Dexec.args=--demo"
+```
+
+Demo mode uses a separate `portfolio_tracker_demo.db` and a labeled window. Built-in demo tickers include `AAPL`, `MSFT`, `GOOGL`, `SPY`, `BND`, `TLT`, `GLD`, `CASH`, `BIL`, and `XIU`.
 
 ## Milestones
 
