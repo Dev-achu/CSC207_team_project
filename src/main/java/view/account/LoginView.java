@@ -3,19 +3,15 @@ package view.account;
 import interface_adapter.account.LoginController;
 import interface_adapter.account.LoginState;
 import interface_adapter.account.LoginViewModel;
+import view.common.StyledButton;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
-import java.awt.Color;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
+import java.awt.BorderLayout;
 
 /**
  * The log-in screen. It sends the typed username and password to the
@@ -26,10 +22,10 @@ public class LoginView extends JPanel {
     private final LoginController controller;
     private final LoginViewModel viewModel;
 
-    private final JTextField usernameField = new JTextField(20);
-    private final JPasswordField passwordField = new JPasswordField(20);
-    private final JButton loginButton = new JButton("Log in");
-    private final JButton toSignupButton = new JButton("New here? Sign up");
+    private final JTextField usernameField = new JTextField(24);
+    private final JPasswordField passwordField = new JPasswordField(24);
+    private final JButton loginButton = new StyledButton("Log in", true);
+    private final JButton toSignupButton = new StyledButton("Create an account", false);
     private final JLabel errorLabel = new JLabel(" ");
 
     /**
@@ -40,12 +36,17 @@ public class LoginView extends JPanel {
      * @param showSignup  switches to the sign-up screen
      */
     public LoginView(LoginController controller, LoginViewModel viewModel, Runnable showSignup) {
-        super(new GridBagLayout());
+        super(new BorderLayout());
         this.controller = controller;
         this.viewModel = viewModel;
-        setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         nameComponents();
-        layOut();
+
+        AccountForm form = new AccountForm("Log in", "Welcome back to Portfolio Tracker.");
+        form.addField("Username", usernameField);
+        form.addField("Password", passwordField);
+        form.addErrorBanner(errorLabel);
+        form.addButtons(loginButton, toSignupButton);
+        add(form, BorderLayout.CENTER);
 
         loginButton.addActionListener(e -> submit());
         passwordField.addActionListener(e -> submit());
@@ -69,44 +70,7 @@ public class LoginView extends JPanel {
     private void show(LoginState state) {
         usernameField.setText(state.getUsername());
         passwordField.setText("");
-        errorLabel.setText(state.getError().isEmpty() ? " " : state.getError());
-    }
-
-    private void layOut() {
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(4, 4, 4, 4);
-        c.anchor = GridBagConstraints.LINE_START;
-
-        JLabel title = new JLabel("Log in");
-        title.setFont(title.getFont().deriveFont(18f));
-        c.gridx = 0;
-        c.gridy = 0;
-        c.gridwidth = 2;
-        add(title, c);
-
-        c.gridwidth = 1;
-        c.gridy = 1;
-        add(labelFor("Username", usernameField), c);
-        c.gridx = 1;
-        add(usernameField, c);
-
-        c.gridx = 0;
-        c.gridy = 2;
-        add(labelFor("Password", passwordField), c);
-        c.gridx = 1;
-        add(passwordField, c);
-
-        errorLabel.setForeground(new Color(0xB00020));
-        c.gridx = 0;
-        c.gridy = 3;
-        c.gridwidth = 2;
-        add(errorLabel, c);
-
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
-        buttons.add(loginButton);
-        buttons.add(toSignupButton);
-        c.gridy = 4;
-        add(buttons, c);
+        AccountForm.showError(errorLabel, state.getError());
     }
 
     /** Names let tests find components without depending on the layout. */
@@ -116,12 +80,6 @@ public class LoginView extends JPanel {
         loginButton.setName("loginButton");
         toSignupButton.setName("toSignupButton");
         errorLabel.setName("loginError");
-    }
-
-    private static JLabel labelFor(String text, JTextField field) {
-        JLabel label = new JLabel(text);
-        label.setLabelFor(field);
-        return label;
     }
 
     /** Swing components must only be touched on the event dispatch thread. */

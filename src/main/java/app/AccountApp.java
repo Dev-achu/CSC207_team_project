@@ -28,6 +28,7 @@ import view.account.SignupView;
 import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import java.awt.BorderLayout;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -45,6 +46,8 @@ public final class AccountApp {
 
     /** Loads the stock data configuration and opens the account window on Swing's event thread. */
     public static void main(String[] args) throws IOException {
+        // Plain (not bold) text in Java's default look, matching the other screens.
+        UIManager.put("swing.boldMetal", Boolean.FALSE);
         AlphaVantageStockDataAccess stockData = new AlphaVantageStockDataAccess(StockLookupApp.readApiKey());
         SwingUtilities.invokeLater(() -> {
             AccountViewManager screens = createScreens(
