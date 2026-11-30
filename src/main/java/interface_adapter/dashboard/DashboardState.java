@@ -12,6 +12,8 @@ public class DashboardState {
     private String totalValue = "$0.00";
     private Map<String, String> allocation = new LinkedHashMap<>();
     private List<String> holdingRows = new ArrayList<>();
+    private List<HoldingTableRow> holdingTable = new ArrayList<>();
+    private Map<String, Double> allocationPercentages = new LinkedHashMap<>();
     private String warning = "";
     private String error = "";
 
@@ -58,5 +60,26 @@ public class DashboardState {
 
     public void setError(String error) {
         this.error = error;
+    }
+
+    /** Returns one formatted table row per holding. */
+    public List<HoldingTableRow> getHoldingTable() {
+        return holdingTable;
+    }
+
+    public void setHoldingTable(List<HoldingTableRow> holdingTable) {
+        this.holdingTable = holdingTable;
+    }
+
+    /**
+     * Returns asset class name to its share of the portfolio as a number from
+     * 0 to 100, e.g. "STOCK" to 60.0. Used to draw the allocation bar.
+     */
+    public Map<String, Double> getAllocationPercentages() {
+        return allocationPercentages;
+    }
+
+    public void setAllocationPercentages(Map<String, Double> allocationPercentages) {
+        this.allocationPercentages = allocationPercentages;
     }
 }

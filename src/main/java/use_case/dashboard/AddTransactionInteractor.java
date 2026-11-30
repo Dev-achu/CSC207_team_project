@@ -1,18 +1,11 @@
 package use_case.dashboard;
 
-import entity.AssetClass;
-import entity.Holding;
 import entity.Portfolio;
 import entity.Security;
 import entity.Transaction;
 import entity.TransactionType;
 import use_case.PortfolioRepository;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -70,8 +63,8 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
         // 4. A user cannot sell shares they do not own.
         if (inputData.getType() == TransactionType.SELL
                 && inputData.getQuantity() > portfolio.getQuantityOwned(ticker)) {
-            presenter.prepareFailView("Cannot sell " + inputData.getQuantity() + " " + ticker
-                    + ": you only own " + portfolio.getQuantityOwned(ticker) + ".");
+            presenter.prepareFailView("Cannot sell " + formatQuantity(inputData.getQuantity()) + " " + ticker
+                    + ": you only own " + formatQuantity(portfolio.getQuantityOwned(ticker)) + ".");
             return;
         }
 
@@ -81,34 +74,15 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
         portfolio.addTransaction(transaction);
         portfolioRepository.save(portfolio);
 
-        // 6. Get a current price for every holding, falling back to the last traded price.
-        Map<String, Double> prices = new HashMap<>();
-        List<String> stalePriceTickers = new ArrayList<>();
-        for (Holding holding : portfolio.getHoldings()) {
-            String heldTicker = holding.getSecurity().getTicker();
-            try {
-                prices.put(heldTicker, stockDataAccess.getCurrentPrice(heldTicker));
-            } catch (PriceUnavailableException e) {
-                prices.put(heldTicker, portfolio.getLastTradePrice(heldTicker));
-                stalePriceTickers.add(heldTicker);
-            }
-        }
+        // 6. Price every holding and send the updated dashboard to the presenter.
+        presenter.prepareSuccessView(DashboardSummaryBuilder.build(portfolio, stockDataAccess));
+    }
 
-        // 7. Build the output data and send it to the presenter.
-        List<HoldingSummary> summaries = new ArrayList<>();
-        for (Holding holding : portfolio.getHoldings()) {
-            String heldTicker = holding.getSecurity().getTicker();
-            double price = prices.get(heldTicker);
-            summaries.add(new HoldingSummary(heldTicker, holding.getSecurity().getAssetClass().name(),
-                    holding.getQuantity(), price, holding.getMarketValue(price)));
+    /** Shows whole numbers without ".0", e.g. 10 instead of 10.0. */
+    private static String formatQuantity(double quantity) {
+        if (quantity == Math.floor(quantity)) {
+            return String.valueOf((long) quantity);
         }
-        double totalValue = portfolio.getTotalValue(prices);
-        Map<String, Double> allocation = new LinkedHashMap<>();
-        for (Map.Entry<AssetClass, Double> entry : portfolio.getAllocation(prices).entrySet()) {
-            allocation.put(entry.getKey().name(), entry.getValue());
-        }
-
-        presenter.prepareSuccessView(
-                new AddTransactionOutputData(totalValue, allocation, summaries, stalePriceTickers));
+        return String.valueOf(quantity);
     }
 }
