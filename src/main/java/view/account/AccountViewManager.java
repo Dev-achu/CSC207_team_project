@@ -2,6 +2,7 @@ package view.account;
 
 import interface_adapter.account.LoggedInState;
 import interface_adapter.account.LoggedInViewModel;
+import view.common.AppStyle;
 
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -35,6 +36,7 @@ public class AccountViewManager extends JPanel {
         this.loginName = loginName;
         this.loggedInName = loggedInName;
         setLayout(cards);
+        setBackground(AppStyle.PAGE);
         loggedInViewModel.addPropertyChangeListener(e -> onEdt(() -> follow((LoggedInState) e.getNewValue())));
     }
 
