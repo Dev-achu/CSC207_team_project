@@ -77,8 +77,8 @@ class AppIntegrationTest {
         assertEquals("$0.00", text(screens, "dashboardTotal"));
 
         // 2. UC2: Add STOCK (AAPL) and BOND (BND) transactions in the Portfolio Dashboard.
-        addTransaction(screens, "AAPL", "BUY", "20", "150", YEAR_AGO.toString());
-        addTransaction(screens, "BND", "BUY", "25", "70", YEAR_AGO.toString());
+        recordDashboardBuy(screens, "AAPL", "20", "150", YEAR_AGO.toString());
+        recordDashboardBuy(screens, "BND", "25", "70", YEAR_AGO.toString());
 
         // AAPL: 20 * $190 = $3,800; BND: 25 * $72 = $1,800; Total = $5,600.00
         assertEquals("$5,600.00", text(screens, "dashboardTotal"));
@@ -195,11 +195,12 @@ class AppIntegrationTest {
         assertEquals("3 holdings", text(restartedScreens, "dashboardHoldingsCount"));
     }
 
-    private static void addTransaction(Container root, String ticker, String type,
+    /** Records a buy through the Dashboard form. */
+    private static void recordDashboardBuy(Container root, String ticker,
                                        String quantity, String price, String date) throws Exception {
         onEdt(() -> {
             ((JTextField) find(root, "dashboardTicker")).setText(ticker);
-            ((JComboBox<?>) find(root, "dashboardType")).setSelectedItem(type);
+            ((JComboBox<?>) find(root, "dashboardType")).setSelectedItem("BUY");
             ((JTextField) find(root, "dashboardQuantity")).setText(quantity);
             ((JTextField) find(root, "dashboardPrice")).setText(price);
             ((JTextField) find(root, "dashboardDate")).setText(date);
