@@ -15,7 +15,6 @@ import view.common.StyledButton;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -38,6 +37,7 @@ public final class StockLookupView extends JPanel {
     private final Runnable onPurchaseRecorded;
     private final JLabel userLabel = new JLabel(" ");
     private final JTextField ticker = new JTextField(12);
+    private final TickerSuggestions suggestions = new TickerSuggestions(ticker, this::lookUp);
     private final JButton search = new StyledButton("Look up", true);
     private final JButton add = new StyledButton("Add to portfolio", false);
     private final JLabel security = new JLabel();
@@ -47,6 +47,10 @@ public final class StockLookupView extends JPanel {
     private final JLabel portfolioStatus = new JLabel(" ");
     private final JTextArea holdings = new JTextArea(4, 40);
     private final StockPriceChart chart = new StockPriceChart();
+    private final JPanel purchaseForm = new JPanel(new GridLayout(0, 2, 8, 6));
+    private final JTextField quantityField = new JTextField();
+    private final JTextField priceField = new JTextField();
+    private final JTextField dateField = new JTextField();
 
     private StockLookupState currentResult;
     private LoggedInState purchaseSession;
@@ -76,7 +80,11 @@ public final class StockLookupView extends JPanel {
         add(buildPortfolioPanel(), BorderLayout.SOUTH);
 
         search.addActionListener(event -> lookUp());
-        ticker.addActionListener(event -> lookUp());
+        ticker.addActionListener(event -> {
+            if (!suggestions.acceptSelection()) {
+                lookUp();
+            }
+        });
         add.addActionListener(event -> addToPortfolio());
         lookupModel.addPropertyChangeListener(event -> {
             StockLookupState state = (StockLookupState) event.getNewValue();
@@ -97,6 +105,7 @@ public final class StockLookupView extends JPanel {
         });
         session.addPropertyChangeListener(event -> SwingUtilities.invokeLater(() -> {
             updateUserLabel(session.getState());
+            purchaseForm.setVisible(false);
             holdings.setText("");
             portfolioStatus.setText(" ");
             updateButtons();
@@ -149,7 +158,7 @@ public final class StockLookupView extends JPanel {
         controls.add(search);
         security.setFont(AppStyle.CARD_TITLE);
         security.setForeground(AppStyle.TEXT);
-        quote.setFont(AppStyle.BASE);
+        quote.setFont(AppStyle.CARD_TITLE);
         quote.setForeground(AppStyle.TEXT);
         metrics.setFont(AppStyle.SMALL);
         metrics.setForeground(AppStyle.MUTED);
@@ -173,6 +182,7 @@ public final class StockLookupView extends JPanel {
         return card;
     }
 
+    /** Builds the purchase controls, inline trade form, and holdings summary. */
     private JPanel buildPortfolioPanel() {
         CardPanel panel = new CardPanel(new BorderLayout(0, 8));
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
@@ -181,6 +191,26 @@ public final class StockLookupView extends JPanel {
         portfolioStatus.setForeground(AppStyle.TEXT);
         controls.add(add);
         controls.add(portfolioStatus);
+        purchaseForm.setOpaque(false);
+        purchaseForm.setVisible(false);
+        addFormField(purchaseForm, "Shares", quantityField);
+        addFormField(purchaseForm, "Price per share", priceField);
+        addFormField(purchaseForm, "Trade date (YYYY-MM-DD)", dateField);
+        JButton record = new StyledButton("Record purchase", true);
+        record.setName("lookupRecordPurchase");
+        record.addActionListener(event -> recordPurchase());
+        JButton cancel = new StyledButton("Cancel", false);
+        cancel.addActionListener(event -> {
+            purchaseForm.setVisible(false);
+            portfolioStatus.setText(" ");
+            add.requestFocusInWindow();
+        });
+        purchaseForm.add(record);
+        purchaseForm.add(cancel);
+        JPanel purchaseControls = new JPanel(new BorderLayout(0, 8));
+        purchaseControls.setOpaque(false);
+        purchaseControls.add(controls, BorderLayout.NORTH);
+        purchaseControls.add(purchaseForm, BorderLayout.CENTER);
         holdings.setEditable(false);
         holdings.setFont(AppStyle.BASE);
         holdings.setForeground(AppStyle.TEXT);
@@ -188,7 +218,7 @@ public final class StockLookupView extends JPanel {
         holdings.getAccessibleContext().setAccessibleName("Portfolio holdings");
         JScrollPane scroll = new JScrollPane(holdings);
         scroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
-        panel.add(controls, BorderLayout.NORTH);
+        panel.add(purchaseControls, BorderLayout.NORTH);
         panel.add(scroll, BorderLayout.CENTER);
         return panel;
     }
@@ -210,6 +240,9 @@ public final class StockLookupView extends JPanel {
         portfolioStatus.setName("lookupPortfolioStatus");
         holdings.setName("lookupHoldings");
         chart.setName("lookupChart");
+        quantityField.setName("lookupPurchaseShares");
+        priceField.setName("lookupPurchasePrice");
+        dateField.setName("lookupPurchaseDate");
     }
 
     /** Captures the entered ticker and starts the lookup in the background. */
@@ -218,6 +251,11 @@ public final class StockLookupView extends JPanel {
             return;
         }
         String submittedTicker = ticker.getText();
+        suggestions.hide();
+        if (purchaseForm.isVisible()) {
+            purchaseForm.setVisible(false);
+            portfolioStatus.setText(" ");
+        }
         runTask(() -> lookupController.execute(submittedTicker), lookupStatus, "Loading market data...");
     }
 
@@ -236,16 +274,24 @@ public final class StockLookupView extends JPanel {
             metrics.setText(" ");
         }
         chart.setHistory(state.getCloses(), state.getFirstDate(), state.getLastDate());
-        lookupStatus.setText(state.getStatus().isEmpty() ? " " : state.getStatus());
+        String status = state.getStatus();
+        lookupStatus.setForeground(status.isEmpty() ? AppStyle.MUTED
+                : state.hasResult() ? AppStyle.WARNING_TEXT : AppStyle.ERROR_TEXT);
+        lookupStatus.setText(status.isEmpty() ? "Enter a ticker to look up its market data." : status);
+        if (state.hasResult() && status.isEmpty()) {
+            lookupStatus.setText(" ");
+        }
         updateButtons();
     }
 
     /** Displays the holdings and feedback published by the dashboard. */
     private void showPortfolio(DashboardState state) {
         if (!state.getError().isEmpty()) {
+            portfolioStatus.setForeground(AppStyle.ERROR_TEXT);
             portfolioStatus.setText(state.getError());
             return;
         }
+        portfolioStatus.setForeground(AppStyle.SUCCESS_TEXT);
         portfolioStatus.setText("Purchase recorded. Portfolio value: " + state.getTotalValue());
         String rows = String.join(System.lineSeparator(), state.getHoldingRows());
         if (!state.getWarning().isEmpty()) {
@@ -255,55 +301,82 @@ public final class StockLookupView extends JPanel {
         holdings.setCaretPosition(0);
     }
 
-    /** Opens the buy form and submits the trade for the current signed-in user. */
+    /** Opens the buy form for the current quote. */
     private void addToPortfolio() {
-        LoggedInState owner = session.getState();
-        if (busy || !owner.isLoggedIn() || !currentResult.hasResult()) {
+        if (busy || !session.getState().isLoggedIn() || !currentResult.hasResult()) {
             return;
         }
-        StockLookupState selected = currentResult;
-        JTextField quantityField = new JTextField("1");
-        JTextField priceField = new JTextField(Double.toString(selected.getPrice()));
-        JTextField dateField = new JTextField(LocalDate.now().toString());
-        JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
-        addFormField(form, "Shares", quantityField);
-        addFormField(form, "Price per share", priceField);
-        addFormField(form, "Trade date (YYYY-MM-DD)", dateField);
+        purchaseSession = session.getState();
+        quantityField.setText("1");
+        priceField.setText(Double.toString(currentResult.getPrice()));
+        dateField.setText(LocalDate.now().toString());
+        portfolioStatus.setForeground(AppStyle.TEXT);
+        portfolioStatus.setText("Record a " + currentResult.getTicker() + " buy");
+        purchaseForm.setVisible(true);
+        quantityField.requestFocusInWindow();
+    }
 
-        while (JOptionPane.showConfirmDialog(this, form, "Record a " + selected.getTicker() + " buy",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            try {
-                double quantity = Double.parseDouble(quantityField.getText().strip());
-                double price = Double.parseDouble(priceField.getText().strip());
-                LocalDate date = LocalDate.parse(dateField.getText().strip());
-                if (!Double.isFinite(quantity) || quantity <= 0 || !Double.isFinite(price) || price <= 0) {
-                    throw new NumberFormatException("A positive, finite trade value is required.");
-                }
-                if (owner != session.getState() || !owner.isLoggedIn()) {
-                    return;
-                }
-                String username = owner.getUsername();
-                purchaseSession = owner;
-                runTask(() -> transactionController.execute(username, selected.getTicker(), "BUY",
-                        quantity, price, date), portfolioStatus, "Recording purchase...");
-                return;
-            } catch (NumberFormatException | DateTimeParseException failure) {
-                JOptionPane.showMessageDialog(this, "Enter positive numbers and a date in YYYY-MM-DD format.",
-                        "Check trade details", JOptionPane.ERROR_MESSAGE);
-            }
+    /** Validates the form and submits the buy for the account that opened it. */
+    private void recordPurchase() {
+        LoggedInState owner = purchaseSession;
+        if (busy || !purchaseForm.isVisible() || owner != session.getState() || !owner.isLoggedIn()) {
+            return;
+        }
+        double quantity = readPositiveNumber(quantityField);
+        if (Double.isNaN(quantity)) {
+            showPurchaseError(quantityField, "Enter a positive number of shares.");
+            return;
+        }
+        double price = readPositiveNumber(priceField);
+        if (Double.isNaN(price)) {
+            showPurchaseError(priceField, "Enter a positive price per share.");
+            return;
+        }
+        LocalDate date;
+        try {
+            date = LocalDate.parse(dateField.getText().strip());
+        } catch (DateTimeParseException failure) {
+            showPurchaseError(dateField, "Enter the trade date in YYYY-MM-DD format.");
+            return;
+        }
+        String username = owner.getUsername();
+        String selectedTicker = currentResult.getTicker();
+        purchaseForm.setVisible(false);
+        runTask(() -> transactionController.execute(username, selectedTicker, "BUY",
+                quantity, price, date), portfolioStatus, "Recording purchase...");
+    }
+
+    /** Parses a positive, finite trade value and returns NaN for invalid input. */
+    private double readPositiveNumber(JTextField field) {
+        try {
+            double value = Double.parseDouble(field.getText().strip());
+            return Double.isFinite(value) && value > 0 ? value : Double.NaN;
+        } catch (NumberFormatException failure) {
+            return Double.NaN;
         }
     }
 
+    /** Shows the validation message and focuses the field that needs correcting. */
+    private void showPurchaseError(JTextField field, String message) {
+        portfolioStatus.setForeground(AppStyle.ERROR_TEXT);
+        portfolioStatus.setText(message);
+        field.requestFocusInWindow();
+    }
+
+    /** Adds a styled trade field and associates it with its accessible label. */
     private void addFormField(JPanel form, String label, JTextField field) {
-        JLabel fieldLabel = new JLabel(label);
+        JLabel fieldLabel = AppStyle.caption(label);
         fieldLabel.setLabelFor(field);
+        AppStyle.styleField(field);
         form.add(fieldLabel);
         form.add(field);
     }
 
     /** Runs work off Swing's event thread and restores the controls afterward. */
     private void runTask(Runnable task, JLabel status, String loadingMessage) {
+        LoggedInState owner = session.getState();
         busy = true;
+        status.setForeground(AppStyle.MUTED);
         status.setText(loadingMessage);
         updateButtons();
         new SwingWorker<Void, Void>() {
@@ -319,9 +392,13 @@ public final class StockLookupView extends JPanel {
                     get();
                 } catch (InterruptedException failure) {
                     Thread.currentThread().interrupt();
-                    status.setText("The operation was interrupted.");
+                    if (status != portfolioStatus || owner == session.getState()) {
+                        status.setText("The operation was interrupted.");
+                    }
                 } catch (ExecutionException failure) {
-                    status.setText("The operation could not be completed.");
+                    if (status != portfolioStatus || owner == session.getState()) {
+                        status.setText("The operation could not be completed.");
+                    }
                 } finally {
                     busy = false;
                     updateButtons();
@@ -332,6 +409,9 @@ public final class StockLookupView extends JPanel {
 
     /** Enables search when idle and enables buying when a signed-in user has a result. */
     private void updateButtons() {
+        if (busy) {
+            suggestions.hide();
+        }
         ticker.setEnabled(!busy);
         search.setEnabled(!busy);
         add.setEnabled(!busy && currentResult.hasResult() && session.getState().isLoggedIn());
