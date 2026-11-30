@@ -38,5 +38,8 @@ build/
 ### Mac OS ###
 .DS_Store
 
-### UC1 saved accounts ###
+### UC1 saved accounts & local SQLite databases ###
 users.json
+*.db
+*.sqlite
+*.sqlite3

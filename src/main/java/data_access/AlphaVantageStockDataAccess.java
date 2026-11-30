@@ -1,14 +1,17 @@
 package data_access;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import entity.AssetClass;
+import entity.Benchmark;
 import entity.PricePoint;
 import entity.Security;
 import entity.StockMetrics;
 import entity.StockSnapshot;
+import use_case.InflationDataGateway;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.dashboard.PriceUnavailableException;
 import use_case.rebalance.RebalanceStockDataAccessInterface;
@@ -34,10 +37,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Fetches and caches Alpha Vantage market data for stock lookup, the portfolio dashboard and the rebalancing planner. */
+/** Fetches and caches Alpha Vantage market data for stock lookup, the portfolio dashboard, performance and rebalancing. */
 public final class AlphaVantageStockDataAccess
         implements StockLookupDataAccessInterface, DashboardStockDataAccessInterface,
-        RebalanceStockDataAccessInterface {
+        RebalanceStockDataAccessInterface, InflationDataGateway {
     private static final Duration CACHE_DURATION = Duration.ofHours(1);
     private static final String RATE_LIMIT = "Alpha Vantage's request limit was reached. Try again later.";
     private static final String INVALID_DATA = "Alpha Vantage returned an invalid response.";
@@ -49,6 +52,7 @@ public final class AlphaVantageStockDataAccess
     private final ResponseSource source;
     private final Map<String, Cached<PricePoint>> quotes = new HashMap<>();
     private final Map<String, Cached<Result>> lookups = new HashMap<>();
+    private Cached<List<PricePoint>> cpiSeries;
 
     public AlphaVantageStockDataAccess(String apiKey) {
         this(apiKey, Clock.systemUTC(), new HttpResponseSource());
@@ -127,6 +131,89 @@ public final class AlphaVantageStockDataAccess
         } catch (StockDataException failure) {
             throw new PriceUnavailableException(failure.getMessage());
         }
+    }
+
+    @Override
+    public synchronized Benchmark getCpiSeries(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null || startDate.isAfter(endDate)) {
+            return null;
+        }
+        List<PricePoint> allPoints;
+        try {
+            allPoints = fetchCpiPoints();
+        } catch (StockDataException failure) {
+            if (cpiSeries == null) {
+                return null;
+            }
+            allPoints = cpiSeries.value;
+        }
+        List<PricePoint> inRange = new ArrayList<>();
+        for (PricePoint point : allPoints) {
+            if (!point.getDate().isBefore(startDate) && !point.getDate().isAfter(endDate)) {
+                inRange.add(point);
+            }
+        }
+        if (inRange.isEmpty()) {
+            return null;
+        }
+        return new Benchmark("CPI", "CPI", inRange);
+    }
+
+    private List<PricePoint> fetchCpiPoints() throws StockDataException {
+        if (isFresh(cpiSeries)) {
+            return cpiSeries.value;
+        }
+        if (apiKey.isBlank()) {
+            throw new StockDataException("Set ALPHAVANTAGE_API_KEY to look up CPI data.");
+        }
+        URI uri = URI.create("https://www.alphavantage.co/query?function=CPI&interval=monthly&apikey="
+                + encode(apiKey));
+        try {
+            JsonElement payload = JsonParser.parseString(source.fetch(uri));
+            if (!payload.isJsonObject()) {
+                throw new StockDataException(INVALID_DATA);
+            }
+            JsonObject data = payload.getAsJsonObject();
+            checkProviderMessage(data, "CPI", "CPI");
+            JsonElement dataArray = data.get("data");
+            if (dataArray == null || !dataArray.isJsonArray()) {
+                throw new StockDataException(INVALID_DATA);
+            }
+            List<PricePoint> points = parseCpiPoints(dataArray.getAsJsonArray());
+            if (points.isEmpty()) {
+                throw new StockDataException(INVALID_DATA);
+            }
+            cpiSeries = new Cached<>(points, clock.instant());
+            return points;
+        } catch (IOException failure) {
+            throw new StockDataException("Could not reach Alpha Vantage. Check your connection and try again.");
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new StockDataException("The CPI data request was interrupted.");
+        } catch (JsonParseException failure) {
+            throw new StockDataException(INVALID_DATA);
+        }
+    }
+
+    private static List<PricePoint> parseCpiPoints(JsonArray rows) throws StockDataException {
+        List<PricePoint> points = new ArrayList<>();
+        try {
+            for (JsonElement element : rows) {
+                if (!element.isJsonObject()) {
+                    throw new StockDataException(INVALID_DATA);
+                }
+                JsonObject row = element.getAsJsonObject();
+                String dateText = field(row, "date");
+                Double value = number(row, "value");
+                if (!dateText.isEmpty() && value != null && value > 0) {
+                    points.add(new PricePoint(LocalDate.parse(dateText), value));
+                }
+            }
+        } catch (DateTimeParseException | IllegalArgumentException failure) {
+            throw new StockDataException(INVALID_DATA);
+        }
+        points.sort(Comparator.comparing(PricePoint::getDate));
+        return points;
     }
 
     /** Reuses a fresh quote or fetches the latest close and trading date. */
