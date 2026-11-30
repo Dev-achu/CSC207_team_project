@@ -40,3 +40,7 @@ build/
 
 ### UC1 saved accounts ###
 users.json
+
+### UC2 saved portfolios ###
+portfolios.json
+portfolios.json.tmp
