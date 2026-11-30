@@ -11,6 +11,10 @@ public class RebalanceState {
     private List<String> driftRows = new ArrayList<>();
     private List<String> assetClassActionRows = new ArrayList<>();
     private List<String> holdingActionRows = new ArrayList<>();
+    private List<DriftTableRow> driftTable = new ArrayList<>();
+    private List<TradeTableRow> assetClassTrades = new ArrayList<>();
+    private List<TradeTableRow> holdingTrades = new ArrayList<>();
+    private String driftThreshold = "";
     private boolean rebalancingNeeded;
     private String message = "";
     private String warning = "";
@@ -50,6 +54,42 @@ public class RebalanceState {
 
     public void setHoldingActionRows(List<String> holdingActionRows) {
         this.holdingActionRows = holdingActionRows;
+    }
+
+    /** Returns one table row per asset class: current, target, drift and status. */
+    public List<DriftTableRow> getDriftTable() {
+        return driftTable;
+    }
+
+    public void setDriftTable(List<DriftTableRow> driftTable) {
+        this.driftTable = driftTable;
+    }
+
+    /** Returns one table row per asset class trade (no ticker or shares). */
+    public List<TradeTableRow> getAssetClassTrades() {
+        return assetClassTrades;
+    }
+
+    public void setAssetClassTrades(List<TradeTableRow> assetClassTrades) {
+        this.assetClassTrades = assetClassTrades;
+    }
+
+    /** Returns one table row per holding trade. */
+    public List<TradeTableRow> getHoldingTrades() {
+        return holdingTrades;
+    }
+
+    public void setHoldingTrades(List<TradeTableRow> holdingTrades) {
+        this.holdingTrades = holdingTrades;
+    }
+
+    /** Returns the drift threshold used for the last plan, e.g. "5.0%". */
+    public String getDriftThreshold() {
+        return driftThreshold;
+    }
+
+    public void setDriftThreshold(String driftThreshold) {
+        this.driftThreshold = driftThreshold;
     }
 
     /** Returns whether the last plan contained trades. */

@@ -13,6 +13,7 @@ import interface_adapter.account.LogoutPresenter;
 import interface_adapter.account.SignupController;
 import interface_adapter.account.SignupPresenter;
 import interface_adapter.account.SignupViewModel;
+import use_case.PortfolioRepository;
 import use_case.UserRepository;
 import use_case.account.LoginInteractor;
 import use_case.account.LogoutInteractor;
@@ -25,13 +26,15 @@ import view.account.LoginView;
 import view.account.SignupView;
 
 import javax.swing.JFrame;
+import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Starts the account screens and connects stock lookup to the shared login session.
+ * Starts the account screens and connects stock lookup and the rebalancing
+ * planner to the shared login session.
  */
 public final class AccountApp {
     /** Where accounts are saved. Listed in .gitignore so it is never committed. */
@@ -68,7 +71,7 @@ public final class AccountApp {
         return createScreens(users, hasher, new AlphaVantageStockDataAccess(""));
     }
 
-    /** Builds the login flow and gives the stock lookup screen the same session model. */
+    /** Builds the login flow and gives the feature screens the same session model and portfolios. */
     private static AccountViewManager createScreens(UserRepository users, PasswordHasher hasher,
                                                    AlphaVantageStockDataAccess stockData) {
         SignupViewModel signupViewModel = new SignupViewModel();
@@ -87,8 +90,16 @@ public final class AccountApp {
         SignupView signupView = new SignupView(signupController, signupViewModel, screens::showLogin);
         LoginView loginView = new LoginView(loginController, loginViewModel, screens::showSignup);
         LoggedInView loggedInView = new LoggedInView(logoutController, loggedInViewModel);
-        loggedInView.add(StockLookupApp.createView(stockData, stockData,
-                new InMemoryPortfolioRepository(), loggedInViewModel), BorderLayout.CENTER);
+
+        // One portfolio store for every feature, so stocks bought in Stock Lookup
+        // are the ones the Rebalancing Planner plans trades for.
+        PortfolioRepository portfolios = new InMemoryPortfolioRepository();
+        JTabbedPane features = new JTabbedPane();
+        features.setName("featureTabs");
+        features.addTab("Stock Lookup",
+                StockLookupApp.createView(stockData, stockData, portfolios, loggedInViewModel));
+        features.addTab("Rebalance", RebalanceApp.createView(portfolios, stockData, loggedInViewModel));
+        loggedInView.add(features, BorderLayout.CENTER);
 
         screens.addScreen(signupView.getViewName(), signupView);
         screens.addScreen(loginView.getViewName(), loginView);

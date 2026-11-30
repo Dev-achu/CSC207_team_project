@@ -5,11 +5,7 @@ import use_case.rebalance.RebalanceActionSummary;
 import use_case.rebalance.RebalanceInputBoundary;
 import use_case.rebalance.RebalanceInputData;
 import use_case.rebalance.RebalanceOutputData;
-import view.RebalanceView;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests for the UC5 presenter, controller and text view.
+ * Tests for the UC5 presenter and controller.
  */
 class RebalancePresenterTest {
 
@@ -112,33 +108,49 @@ class RebalancePresenterTest {
     }
 
     @Test
-    void textViewPrintsPlanWhenStateChanges() {
+    void successViewFillsTableRowsForTheGui() {
         RebalanceViewModel viewModel = new RebalanceViewModel();
         RebalancePresenter presenter = new RebalancePresenter(viewModel);
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        RebalanceInputBoundary fakeInteractor = inputData -> presenter.prepareSuccessView(planData(
+
+        presenter.prepareSuccessView(planData(
                 List.of(new RebalanceActionSummary("STOCK", "", "SELL", 250, 0)),
                 List.of(new RebalanceActionSummary("STOCK", "AAPL", "SELL", 250, 2.5)),
                 List.of()));
-        RebalanceView view = new RebalanceView(viewModel, new RebalanceController(fakeInteractor),
-                new PrintStream(buffer, true, StandardCharsets.UTF_8));
 
-        view.requestPlan("sean", Map.of("STOCK", 50.0, "BOND", 50.0), 5);
+        RebalanceState state = viewModel.getState();
+        assertEquals("5.0%", state.getDriftThreshold());
+        DriftTableRow stock = state.getDriftTable().get(0);
+        assertEquals("STOCK", stock.getAssetClass());
+        assertEquals("60.0%", stock.getCurrent());
+        assertEquals("50.0%", stock.getTarget());
+        assertEquals("+10.0%", stock.getDrift());
+        assertEquals("Over target", stock.getStatus());
+        assertTrue(stock.isOutsideThreshold());
+        assertEquals("Under target", state.getDriftTable().get(1).getStatus());
 
-        String text = buffer.toString(StandardCharsets.UTF_8);
-        assertTrue(text.contains("Total value: $2,500.00"));
-        assertTrue(text.contains("SELL $250.00 of STOCK"));
-        assertTrue(text.contains("SELL 2.5000 shares of AAPL ($250.00)"));
+        TradeTableRow classTrade = state.getAssetClassTrades().get(0);
+        assertEquals("SELL", classTrade.getSide());
+        assertEquals("", classTrade.getTicker());
+        assertEquals("", classTrade.getShares());
+        assertEquals("$250.00", classTrade.getAmount());
+        TradeTableRow holdingTrade = state.getHoldingTrades().get(0);
+        assertEquals("AAPL", holdingTrade.getTicker());
+        assertEquals("2.5000", holdingTrade.getShares());
     }
 
     @Test
-    void textViewShowsOnlyTheErrorOnFailure() {
-        RebalanceState state = new RebalanceState();
-        state.setError("Your portfolio is empty.");
+    void driftWithinThresholdIsMarkedWithinRange() {
+        RebalanceViewModel viewModel = new RebalanceViewModel();
+        RebalancePresenter presenter = new RebalancePresenter(viewModel);
+        Map<String, Double> weights = Map.of("STOCK", 0.5);
+        Map<String, Double> drift = Map.of("STOCK", 0.05);
 
-        String text = RebalanceView.render(state);
+        presenter.prepareNoRebalanceNeededView(new RebalanceOutputData(1000, 0.05, weights, weights, drift,
+                List.of(), List.of(), List.of()));
 
-        assertTrue(text.contains("Error: Your portfolio is empty."));
-        assertFalse(text.contains("Total value"));
+        DriftTableRow row = viewModel.getState().getDriftTable().get(0);
+        assertEquals("Within range", row.getStatus());
+        assertFalse(row.isOutsideThreshold());
+        assertTrue(viewModel.getState().getHoldingTrades().isEmpty());
     }
 }
