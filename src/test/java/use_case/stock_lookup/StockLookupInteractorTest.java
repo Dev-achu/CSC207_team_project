@@ -72,7 +72,7 @@ class StockLookupInteractorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"AA PL", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"})
+    @ValueSource(strings = {"AA PL", "ABCDEFGHIJKLMNOPQRSTUVWXY"})
     void malformedTickerDoesNotCallDataAccess(String ticker) {
         RecordingPresenter presenter = new RecordingPresenter();
         new StockLookupInteractor(this::unexpectedLookup, presenter).execute(new StockLookupInputData(ticker));
@@ -101,6 +101,20 @@ class StockLookupInteractorTest {
         new StockLookupInteractor(dataAccess, presenter).execute(new StockLookupInputData("AAPL"));
 
         assertEquals("Showing cached data. Provider unavailable.", presenter.successData.getDataNotice());
+    }
+
+    /** Checks the accepted ticker length boundary and combined data notices. */
+    @Test
+    void maximumLengthTickerIncludesBothDataNotices() {
+        RecordingPresenter presenter = new RecordingPresenter();
+        StockLookupDataAccessInterface dataAccess = ticker ->
+                new StockLookupDataAccessInterface.Result(marketData(ticker).getSnapshot(),
+                        "Provider unavailable.", "Fundamentals are unavailable.");
+        new StockLookupInteractor(dataAccess, presenter).execute(new StockLookupInputData(" ABCDEFGHIJKLMNOPQRSTUVWX "));
+
+        assertEquals("ABCDEFGHIJKLMNOPQRSTUVWX", presenter.successData.getTicker());
+        assertEquals("Showing cached data. Provider unavailable. Fundamentals are unavailable.",
+                presenter.successData.getDataNotice());
     }
 
     private StockLookupDataAccessInterface.Result marketData(String ticker) {

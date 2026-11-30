@@ -58,15 +58,21 @@ public final class FallbackStockDataAccess
         this.fallbackInflation = fallbackInflation;
     }
 
+    /** Tries demo data on provider failure and preserves the original error if demo data is unavailable. */
     @Override
     public Result lookup(String ticker) throws StockDataException {
         try {
             return primary.lookup(ticker);
         } catch (StockDataException failure) {
-            if (failure.getMessage() != null && failure.getMessage().startsWith("Ticker not found:")) {
+            if (Thread.currentThread().isInterrupted()
+                    || (failure.getMessage() != null && failure.getMessage().startsWith("Ticker not found:"))) {
                 throw failure;
             }
-            return fallback.lookup(ticker);
+            try {
+                return fallback.lookup(ticker);
+            } catch (StockDataException demoUnavailable) {
+                throw failure;
+            }
         }
     }
 

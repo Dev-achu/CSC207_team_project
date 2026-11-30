@@ -33,6 +33,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -181,6 +183,79 @@ class AlphaVantageStockDataAccessTest {
         assertEquals(original.getSnapshot(), cached.getSnapshot());
         assertTrue(cached.getCacheReason().contains("Could not reach Alpha Vantage"));
         assertThrows(StockDataException.class, () -> dataAccess.lookup("MSFT"));
+    }
+
+    /** Checks that an expired cache supplies only in-range closes for the requested ticker. */
+    @Test
+    void performanceRetainsInRangeHistoryWhenRefreshFails() {
+        MutableClock clock = new MutableClock();
+        clock.now = Instant.parse("2026-01-07T00:00:00Z");
+        Instant fetchedAt = clock.instant();
+        List<URI> requests = new ArrayList<>();
+        AlphaVantageStockDataAccess dataAccess = new AlphaVantageStockDataAccess("test-key", clock, uri -> {
+            requests.add(uri);
+            if (!clock.instant().equals(fetchedAt)) {
+                throw new IOException("offline");
+            }
+            return DAILY;
+        });
+        LocalDate day = LocalDate.of(2026, 1, 5);
+        assertEquals(2, dataAccess.getPriceHistory("AAPL", day, day.plusDays(1)).size());
+        clock.now = fetchedAt.plus(Duration.ofHours(1));
+        List<PricePoint> cached = dataAccess.getPriceHistory(" aapl ", day, day);
+        assertEquals(1, cached.size());
+        assertEquals(190.0, cached.get(0).getClose());
+        assertTrue(dataAccess.getPriceHistory("MSFT", day, day).isEmpty());
+        assertTrue(dataAccess.getPriceHistory("AAPL", day.plusDays(1), day).isEmpty());
+        assertEquals(3, requests.size());
+    }
+
+    /** Checks that demo data is labeled and unavailable demo symbols preserve the provider error. */
+    @Test
+    void unsupportedDemoTickerKeepsTheProviderError() throws Exception {
+        AlphaVantageStockDataAccess primary = dataAccess(uri -> {
+            throw new IOException("offline");
+        });
+        FallbackStockDataAccess fallback = new FallbackStockDataAccess(primary, null);
+
+        assertTrue(fallback.lookup("AAPL").isDemoData());
+        StockDataException failure = assertThrows(StockDataException.class, () -> fallback.lookup("CUSTOM"));
+        assertTrue(failure.getMessage().contains("Could not reach Alpha Vantage"));
+    }
+
+    /** Checks that a failed weekly request leaves the available daily closes usable. */
+    @Test
+    void weeklyFailureRetainsAvailableDailyCloses() {
+        LocalDate firstDaily = LocalDate.of(2025, 9, 29);
+        String dailyRows = IntStream.range(0, 100)
+                .mapToObj(day -> "\"" + firstDaily.plusDays(day) + "\":{\"4. close\":\"190.00\"}")
+                .collect(Collectors.joining(","));
+        List<URI> requests = new ArrayList<>();
+        Clock clock = Clock.fixed(Instant.parse("2026-01-07T00:00:00Z"), ZoneOffset.UTC);
+        AlphaVantageStockDataAccess dataAccess = new AlphaVantageStockDataAccess("test-key", clock, uri -> {
+            requests.add(uri);
+            if (uri.getQuery().startsWith("function=TIME_SERIES_WEEKLY")) {
+                throw new IOException("weekly unavailable");
+            }
+            return "{\"Time Series (Daily)\":{" + dailyRows + "}}";
+        });
+
+        List<PricePoint> history = dataAccess.getPriceHistory("AAPL", firstDaily.minusDays(1), firstDaily.plusDays(1));
+
+        assertEquals(2, history.size());
+        assertEquals(firstDaily, history.get(0).getDate());
+        assertEquals(2, requests.size());
+        assertTrue(requests.get(1).getQuery().startsWith("function=TIME_SERIES_WEEKLY"));
+    }
+
+    /** Checks that a provider response with only a company name still gets a fundamentals warning. */
+    @Test
+    void overviewWithANameButNoValidMetricsReportsWarning() throws Exception {
+        AlphaVantageStockDataAccess dataAccess = dataAccess(uri ->
+                uri.getQuery().contains("function=OVERVIEW")
+                        ? "{\"Name\":\"Apple Inc.\",\"PERatio\":\"None\"}" : response(uri));
+
+        assertTrue(dataAccess.lookup("AAPL").getFundamentalsWarning().contains("unavailable"));
     }
 
     @Test

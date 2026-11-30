@@ -30,7 +30,7 @@ public final class StockLookupState {
     }
 
     /** Creates an initial or failed lookup state with no quote or chart data. */
-    static StockLookupState empty(String status) {
+    public static StockLookupState empty(String status) {
         return new StockLookupState("", "", "", "", 0, "", List.of(), "", "", status);
     }
 
