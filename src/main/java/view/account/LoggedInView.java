@@ -20,7 +20,6 @@ public class LoggedInView extends JPanel {
     private final LoggedInViewModel viewModel;
 
     private final JLabel greetingLabel = new JLabel(" ");
-    private final JButton logoutButton = new JButton("Log out");
 
     /**
      * Creates the screen.
@@ -33,6 +32,7 @@ public class LoggedInView extends JPanel {
         this.viewModel = viewModel;
         setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         greetingLabel.setName("greeting");
+        JButton logoutButton = new JButton("Log out");
         logoutButton.setName("logoutButton");
 
         JPanel top = new JPanel(new BorderLayout());

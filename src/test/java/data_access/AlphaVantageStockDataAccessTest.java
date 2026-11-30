@@ -75,8 +75,7 @@ class AlphaVantageStockDataAccessTest {
         assertEquals("Apple Inc.", security.getName());
         assertEquals(191.25, dataAccess.getCurrentPrice("AAPL"));
         LocalDate day = LocalDate.of(2026, 1, 5);
-        PerformanceStockDataAccessInterface performanceData = dataAccess;
-        List<PricePoint> prices = performanceData.getPriceHistory("AAPL", day, day);
+        List<PricePoint> prices = dataAccess.getPriceHistory("AAPL", day, day);
         assertEquals(1, prices.size());
         assertEquals(190.0, prices.get(0).getClose());
         assertEquals(3, requests.size());
