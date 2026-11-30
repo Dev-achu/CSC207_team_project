@@ -1,0 +1,219 @@
+package app;
+
+import data_access.AlphaVantageStockDataAccess;
+import data_access.DatabaseConnection;
+import data_access.DatabaseInflationDataGateway;
+import data_access.DatabasePortfolioRepository;
+import data_access.DatabaseUserRepository;
+import data_access.DemoInflationDataGateway;
+import data_access.DemoStockDataAccess;
+import data_access.FallbackStockDataAccess;
+import data_access.account.Pbkdf2PasswordHasher;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import view.account.AccountViewManager;
+
+import javax.swing.AbstractButton;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.text.JTextComponent;
+import java.awt.Component;
+import java.awt.Container;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * End-to-end integration test driving all five use cases (Account &amp; Session,
+ * Portfolio Dashboard, Stock Lookup &amp; Evaluator, Performance vs. Benchmark
+ * &amp; Inflation, and Rebalancing Planner) through the unified GUI backed by
+ * SQLite persistence.
+ */
+class AppIntegrationTest {
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 20);
+    private static final LocalDate YEAR_AGO = TODAY.minusYears(1);
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void allFiveUseCasesWorkEndToEndAndPersistAcrossSessions() throws Exception {
+        DatabaseConnection database = new DatabaseConnection(tempDir.resolve("integrated.db"));
+        DatabaseUserRepository users = new DatabaseUserRepository(database);
+        DatabasePortfolioRepository portfolios = new DatabasePortfolioRepository(database);
+        DatabaseInflationDataGateway cpiGateway = new DatabaseInflationDataGateway(database);
+        DemoStockDataAccess demoStock = new DemoStockDataAccess(TODAY);
+        FallbackStockDataAccess marketData = new FallbackStockDataAccess(
+                new AlphaVantageStockDataAccess(""), demoStock, cpiGateway, new DemoInflationDataGateway(TODAY));
+
+        AccountViewManager screens = onEdt(() -> AccountApp.createScreens(
+                users, new Pbkdf2PasswordHasher(), portfolios,
+                marketData, marketData, marketData, marketData, marketData));
+
+        // 1. UC1: Sign up a new user ("alice") -> lands on the Dashboard tab.
+        click(screens, "toSignupButton");
+        type(screens, "signupUsername", "alice");
+        type(screens, "signupPassword", "secret123");
+        click(screens, "signupButton");
+
+        assertEquals("logged in", onEdt(screens::getCurrentScreen));
+        assertEquals("Logged in as alice", text(screens, "greeting"));
+        JTabbedPane tabs = onEdt(() -> (JTabbedPane) find(screens, "featureTabs"));
+        assertEquals(0, onEdt(tabs::getSelectedIndex));
+        assertEquals("$0.00", text(screens, "dashboardTotal"));
+
+        // 2. UC2: Add STOCK (AAPL) and BOND (BND) transactions in the Portfolio Dashboard.
+        addTransaction(screens, "AAPL", "BUY", "20", "150", YEAR_AGO.toString());
+        addTransaction(screens, "BND", "BUY", "25", "70", YEAR_AGO.toString());
+
+        // AAPL: 20 * $190 = $3,800; BND: 25 * $72 = $1,800; Total = $5,600.00
+        assertEquals("$5,600.00", text(screens, "dashboardTotal"));
+        assertEquals("2 holdings", text(screens, "dashboardHoldingsCount"));
+        JTable holdingsTable = onEdt(() -> (JTable) find(screens, "dashboardHoldings"));
+        assertEquals(2, onEdt(holdingsTable::getRowCount));
+
+        // 3. UC3: Switch to Stock Lookup tab and look up GLD.
+        onEdt(() -> {
+            tabs.setSelectedIndex(1);
+            return null;
+        });
+        CountDownLatch lookupFinished = new CountDownLatch(1);
+        onEdt(() -> {
+            JButton addBtn = (JButton) find(screens, "lookupAddButton");
+            addBtn.addPropertyChangeListener("enabled", event -> {
+                if (Boolean.TRUE.equals(event.getNewValue())) {
+                    lookupFinished.countDown();
+                }
+            });
+            ((JTextField) find(screens, "lookupTicker")).setText("GLD");
+            ((JButton) find(screens, "lookupSearchButton")).doClick();
+            return null;
+        });
+        assertTrue(lookupFinished.await(5, TimeUnit.SECONDS));
+        assertEquals("GLD - SPDR Gold Shares", text(screens, "lookupSecurity"));
+        assertTrue(text(screens, "lookupQuote").startsWith("Latest close: 240.00"));
+
+        // 4. UC4: Switch to Performance tab and compare against S&P 500 and SQLite BLS CPI.
+        onEdt(() -> {
+            tabs.setSelectedIndex(2);
+            ((JComboBox<?>) find(screens, "performanceBenchmark")).setSelectedIndex(0);
+            ((JTextField) find(screens, "performanceStart")).setText(YEAR_AGO.toString());
+            ((JTextField) find(screens, "performanceEnd")).setText(TODAY.toString());
+            ((AbstractButton) find(screens, "performanceCompareButton")).doClick();
+            return null;
+        });
+        assertEquals("S&P 500", text(screens, "performanceBenchmarkTitle"));
+        assertTrue(text(screens, "performancePortfolioReturn").endsWith("%"));
+        assertTrue(text(screens, "performanceInflation").endsWith("%"));
+        assertTrue(text(screens, "performanceSummary").contains("My Portfolio returned"));
+
+        // 5. UC5: Switch to Rebalance tab and compute a 60/30/0/10 rebalancing plan.
+        onEdt(() -> {
+            tabs.setSelectedIndex(3);
+            ((JTextField) find(screens, "rebalanceTargetSTOCK")).setText("60");
+            ((JTextField) find(screens, "rebalanceTargetBOND")).setText("30");
+            ((JTextField) find(screens, "rebalanceTargetCOMMODITY")).setText("0");
+            ((JTextField) find(screens, "rebalanceTargetCASH")).setText("10");
+            ((JTextField) find(screens, "rebalanceThreshold")).setText("5");
+            ((AbstractButton) find(screens, "rebalancePlanButton")).doClick();
+            return null;
+        });
+        assertEquals("$5,600.00", text(screens, "rebalanceTotalValue"));
+        assertEquals("Rebalancing needed", text(screens, "rebalanceVerdict"));
+        JTable classTrades = onEdt(() -> (JTable) find(screens, "rebalanceClassTradeTable"));
+        assertTrue(onEdt(classTrades::getRowCount) >= 2);
+
+        // 6. UC1: Log out, then build a fresh screen tree against the same SQLite database
+        //    to verify that account and portfolio data survive across application restarts.
+        click(screens, "logoutButton");
+        assertEquals("log in", onEdt(screens::getCurrentScreen));
+
+        AccountViewManager restartedScreens = onEdt(() -> AccountApp.createScreens(
+                new DatabaseUserRepository(database), new Pbkdf2PasswordHasher(),
+                new DatabasePortfolioRepository(database),
+                marketData, marketData, marketData, marketData, marketData));
+
+        type(restartedScreens, "loginUsername", "alice");
+        type(restartedScreens, "loginPassword", "secret123");
+        click(restartedScreens, "loginButton");
+
+        assertEquals("logged in", onEdt(restartedScreens::getCurrentScreen));
+        assertEquals("$5,600.00", text(restartedScreens, "dashboardTotal"));
+        assertEquals("2 holdings", text(restartedScreens, "dashboardHoldingsCount"));
+    }
+
+    private static void addTransaction(Container root, String ticker, String type,
+                                       String quantity, String price, String date) throws Exception {
+        onEdt(() -> {
+            ((JTextField) find(root, "dashboardTicker")).setText(ticker);
+            ((JComboBox<?>) find(root, "dashboardType")).setSelectedItem(type);
+            ((JTextField) find(root, "dashboardQuantity")).setText(quantity);
+            ((JTextField) find(root, "dashboardPrice")).setText(price);
+            ((JTextField) find(root, "dashboardDate")).setText(date);
+            ((AbstractButton) find(root, "dashboardAddButton")).doClick();
+            return null;
+        });
+    }
+
+    private static void click(Container root, String name) throws Exception {
+        onEdt(() -> {
+            ((AbstractButton) find(root, name)).doClick();
+            return null;
+        });
+    }
+
+    private static void type(Container root, String name, String value) throws Exception {
+        onEdt(() -> {
+            ((JTextComponent) find(root, name)).setText(value);
+            return null;
+        });
+    }
+
+    private static String text(Container root, String name) throws Exception {
+        return onEdt(() -> {
+            Component component = find(root, name);
+            return component instanceof JLabel
+                    ? ((JLabel) component).getText()
+                    : ((JTextComponent) component).getText();
+        });
+    }
+
+    private static Component find(Container root, String name) {
+        Component found = search(root, name);
+        assertNotNull(found, "No component named " + name);
+        return found;
+    }
+
+    private static Component search(Container parent, String name) {
+        for (Component child : parent.getComponents()) {
+            if (name.equals(child.getName())) {
+                return child;
+            }
+            if (child instanceof Container) {
+                Component found = search((Container) child, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static <T> T onEdt(Supplier<T> work) throws Exception {
+        AtomicReference<T> result = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> result.set(work.get()));
+        return result.get();
+    }
+}

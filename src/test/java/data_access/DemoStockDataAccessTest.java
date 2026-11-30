@@ -3,12 +3,16 @@ package data_access;
 import entity.Benchmark;
 import entity.PricePoint;
 import org.junit.jupiter.api.Test;
+import use_case.stock_lookup.StockDataException;
+import use_case.stock_lookup.StockLookupDataAccessInterface;
 
 import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DemoStockDataAccessTest {
@@ -63,5 +67,20 @@ class DemoStockDataAccessTest {
         double yearly = cpi.getTotalReturn(TODAY.minusYears(1), TODAY);
 
         assertTrue(yearly > 0.02 && yearly < 0.03, "Inflation was " + yearly);
+    }
+
+    @Test
+    void lookupReturnsSnapshotForKnownSecuritiesAndThrowsForUnknown() throws Exception {
+        StockLookupDataAccessInterface.Result apple = data.lookup(" aapl ");
+        assertEquals("Apple Inc.", apple.getSnapshot().getQuote().getSecurity().getName());
+        assertEquals(190.0, apple.getSnapshot().getQuote().getClose(), DELTA);
+        assertTrue(apple.getSnapshot().getMetrics().getPriceToEarnings().isPresent());
+        assertFalse(apple.getSnapshot().getHistory().isEmpty());
+
+        StockLookupDataAccessInterface.Result bond = data.lookup("BND");
+        assertFalse(bond.getSnapshot().getMetrics().getPriceToEarnings().isPresent());
+        assertEquals("Fundamentals are unavailable.", bond.getFundamentalsWarning());
+
+        assertThrows(StockDataException.class, () -> data.lookup("UNKNOWN"));
     }
 }

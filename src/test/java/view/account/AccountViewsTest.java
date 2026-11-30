@@ -79,18 +79,27 @@ class AccountViewsTest {
     }
 
     @Test
-    void loggedInScreenHasStockLookupAndRebalanceTabsForTheSameUser() throws Exception {
+    void loggedInScreenHasAllFourFeatureTabsForTheSameUser() throws Exception {
         click("toSignupButton");
         type("signupUsername", "alice");
         type("signupPassword", "secret123");
         click("signupButton");
 
         JTabbedPane tabs = onEdt(() -> (JTabbedPane) find("featureTabs"));
-        assertEquals("Stock Lookup", onEdt(() -> tabs.getTitleAt(0)));
-        assertEquals("Rebalance", onEdt(() -> tabs.getTitleAt(1)));
+        assertEquals(4, onEdt(tabs::getTabCount));
+        assertEquals("Dashboard", onEdt(() -> tabs.getTitleAt(0)));
+        assertEquals("Stock Lookup", onEdt(() -> tabs.getTitleAt(1)));
+        assertEquals("Performance", onEdt(() -> tabs.getTitleAt(2)));
+        assertEquals("Rebalance", onEdt(() -> tabs.getTitleAt(3)));
+        assertEquals("Signed in as alice", text("dashboardUser"));
+        assertEquals("Signed in as alice", text("lookupUser"));
+        assertEquals("Signed in as alice", text("performanceUser"));
         assertEquals("Signed in as alice", text("rebalanceUser"));
 
         click("logoutButton");
+        assertEquals("Not signed in", text("dashboardUser"));
+        assertEquals("Not signed in", text("lookupUser"));
+        assertEquals("Not signed in", text("performanceUser"));
         assertEquals("Not signed in", text("rebalanceUser"));
     }
 

@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Fetches and caches Alpha Vantage market data for stock lookup, the portfolio dashboard, performance and rebalancing. */
 public final class AlphaVantageStockDataAccess
@@ -49,6 +50,15 @@ public final class AlphaVantageStockDataAccess
     private static final String INVALID_DATA = "Alpha Vantage returned an invalid response.";
     private static final String ACCESS_DENIED = "Alpha Vantage denied the request. Check your API key and plan.";
     private static final String FUNDAMENTALS_UNAVAILABLE = "Fundamentals are unavailable.";
+
+    private static final Set<String> BOND_TICKERS = Set.of(
+            "BND", "BNDX", "TLT", "AGG", "IEF", "SHY", "LQD", "HYG", "TIP",
+            "VGIT", "VGLT", "VGSH", "VCIT", "VCSH", "GOVT", "MUB", "EMB", "ZAG", "ZAG.TO", "XBB", "XBB.TO");
+    private static final Set<String> COMMODITY_TICKERS = Set.of(
+            "GLD", "GLDM", "IAU", "SLV", "GSG", "DBC", "PDBC", "USO", "UNG",
+            "DBA", "CPER", "PPLT", "BNO", "CORN", "WEAT", "SOYB");
+    private static final Set<String> CASH_TICKERS = Set.of(
+            "CASH", "BIL", "SGOV", "SHV", "USFR", "SPAXX", "TFLO", "GBIL", "USD", "CAD", "PSA.TO", "CSAV.TO");
 
     private final String apiKey;
     private final Clock clock;
@@ -93,7 +103,8 @@ public final class AlphaVantageStockDataAccess
                 fundamentalsWarning = FUNDAMENTALS_UNAVAILABLE + " " + failure.getMessage();
             }
             String name = field(overview, "Name");
-            Security security = new Security(ticker, name.isBlank() ? ticker : name, AssetClass.STOCK);
+            String resolvedName = name.isBlank() ? ticker : name;
+            Security security = new Security(ticker, resolvedName, inferAssetClass(ticker, resolvedName));
             // Use the company name for display while keeping the cached prices reusable.
             List<PricePoint> history = new ArrayList<>();
             for (PricePoint point : daily) {
@@ -211,7 +222,7 @@ public final class AlphaVantageStockDataAccess
         if (data.isEmpty()) {
             throw new StockDataException("Price history is unavailable for " + ticker + ".");
         }
-        List<PricePoint> history = parseHistory(data, new Security(ticker, ticker, AssetClass.STOCK));
+        List<PricePoint> history = parseHistory(data, new Security(ticker, ticker, inferAssetClass(ticker, ticker)));
         histories.put(ticker, new Cached<>(history, clock.instant()));
         return history;
     }
@@ -313,7 +324,7 @@ public final class AlphaVantageStockDataAccess
         }
 
         try {
-            Security security = new Security(ticker, ticker, AssetClass.STOCK);
+            Security security = new Security(ticker, ticker, inferAssetClass(ticker, ticker));
             LocalDate date = LocalDate.parse(field(data, "07. latest trading day"));
             PricePoint quote = new PricePoint(security, date, price(data, "05. price"));
             quotes.put(ticker, new Cached<>(quote, clock.instant()));
@@ -321,6 +332,30 @@ public final class AlphaVantageStockDataAccess
         } catch (DateTimeParseException | IllegalArgumentException failure) {
             throw new StockDataException(INVALID_DATA);
         }
+    }
+
+    static AssetClass inferAssetClass(String ticker, String name) {
+        String upperTicker = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+        if (BOND_TICKERS.contains(upperTicker)) {
+            return AssetClass.BOND;
+        }
+        if (COMMODITY_TICKERS.contains(upperTicker)) {
+            return AssetClass.COMMODITY;
+        }
+        if (CASH_TICKERS.contains(upperTicker)) {
+            return AssetClass.CASH;
+        }
+        String lowerName = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        if (lowerName.contains("bond") || lowerName.contains("treasury") || lowerName.contains("fixed income")) {
+            return AssetClass.BOND;
+        }
+        if (lowerName.contains("gold") || lowerName.contains("silver") || lowerName.contains("commodity")) {
+            return AssetClass.COMMODITY;
+        }
+        if (lowerName.contains("money market") || lowerName.contains("cash")) {
+            return AssetClass.CASH;
+        }
+        return AssetClass.STOCK;
     }
 
     /** Validates daily closes and sorts them oldest first for the chart. */

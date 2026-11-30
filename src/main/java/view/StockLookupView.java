@@ -8,6 +8,9 @@ import interface_adapter.dashboard.DashboardViewModel;
 import interface_adapter.stock_lookup.StockLookupController;
 import interface_adapter.stock_lookup.StockLookupState;
 import interface_adapter.stock_lookup.StockLookupViewModel;
+import view.common.AppStyle;
+import view.common.CardPanel;
+import view.common.StyledButton;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -20,6 +23,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.time.LocalDate;
@@ -31,9 +35,11 @@ public final class StockLookupView extends JPanel {
     private final StockLookupController lookupController;
     private final AddTransactionController transactionController;
     private final LoggedInViewModel session;
+    private final Runnable onPurchaseRecorded;
+    private final JLabel userLabel = new JLabel(" ");
     private final JTextField ticker = new JTextField(12);
-    private final JButton search = new JButton("Look up");
-    private final JButton add = new JButton("Add to portfolio");
+    private final JButton search = new StyledButton("Look up", true);
+    private final JButton add = new StyledButton("Add to portfolio", false);
     private final JLabel security = new JLabel();
     private final JLabel quote = new JLabel();
     private final JLabel metrics = new JLabel();
@@ -50,13 +56,23 @@ public final class StockLookupView extends JPanel {
     public StockLookupView(StockLookupController lookupController, StockLookupViewModel lookupModel,
                            AddTransactionController transactionController, DashboardViewModel dashboardModel,
                            LoggedInViewModel session) {
-        super(new BorderLayout(0, 12));
+        this(lookupController, lookupModel, transactionController, dashboardModel, session, () -> { });
+    }
+
+    /** Builds the screen and runs a callback whenever a purchase is recorded. */
+    public StockLookupView(StockLookupController lookupController, StockLookupViewModel lookupModel,
+                           AddTransactionController transactionController, DashboardViewModel dashboardModel,
+                           LoggedInViewModel session, Runnable onPurchaseRecorded) {
+        super(new BorderLayout(0, 14));
         this.lookupController = lookupController;
         this.transactionController = transactionController;
         this.session = session;
-        setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-        add(buildSearchPanel(), BorderLayout.NORTH);
-        add(chart, BorderLayout.CENTER);
+        this.onPurchaseRecorded = onPurchaseRecorded == null ? () -> { } : onPurchaseRecorded;
+        setBackground(AppStyle.PAGE);
+        setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
+        nameComponents();
+        add(buildTopPanel(), BorderLayout.NORTH);
+        add(buildChartCard(), BorderLayout.CENTER);
         add(buildPortfolioPanel(), BorderLayout.SOUTH);
 
         search.addActionListener(event -> lookUp());
@@ -73,25 +89,72 @@ public final class StockLookupView extends JPanel {
                 // A background purchase can finish after its owner has signed out.
                 if (owner == session.getState()) {
                     showPortfolio(state);
+                    if (state.getError().isEmpty()) {
+                        this.onPurchaseRecorded.run();
+                    }
                 }
             });
         });
         session.addPropertyChangeListener(event -> SwingUtilities.invokeLater(() -> {
+            updateUserLabel(session.getState());
             holdings.setText("");
             portfolioStatus.setText(" ");
             updateButtons();
         }));
+        updateUserLabel(session.getState());
         showLookup(lookupModel.getState());
     }
 
+    private JPanel buildTopPanel() {
+        JPanel top = new JPanel(new BorderLayout(0, 12));
+        top.setOpaque(false);
+        top.add(buildHeader(), BorderLayout.NORTH);
+        top.add(buildSearchPanel(), BorderLayout.CENTER);
+        return top;
+    }
+
+    private JPanel buildHeader() {
+        JLabel title = new JLabel("Stock Lookup");
+        title.setFont(AppStyle.TITLE);
+        title.setForeground(AppStyle.TEXT);
+        JLabel subtitle = new JLabel("Search a ticker to inspect its quote, price history and key metrics");
+        subtitle.setFont(AppStyle.BASE);
+        subtitle.setForeground(AppStyle.MUTED);
+        userLabel.setFont(AppStyle.BASE);
+        userLabel.setForeground(AppStyle.MUTED);
+
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+        JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2));
+        titles.setOpaque(false);
+        titles.add(title);
+        titles.add(subtitle);
+        header.add(titles, BorderLayout.WEST);
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        right.setOpaque(false);
+        right.add(userLabel);
+        header.add(right, BorderLayout.EAST);
+        return header;
+    }
+
     private JPanel buildSearchPanel() {
-        JPanel panel = new JPanel(new GridLayout(0, 1, 0, 4));
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
-        JLabel tickerLabel = new JLabel("Ticker");
+        CardPanel panel = new CardPanel(new GridLayout(0, 1, 0, 6));
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        controls.setOpaque(false);
+        JLabel tickerLabel = AppStyle.caption("TICKER");
         tickerLabel.setLabelFor(ticker);
+        AppStyle.styleField(ticker);
         controls.add(tickerLabel);
         controls.add(ticker);
         controls.add(search);
+        security.setFont(AppStyle.CARD_TITLE);
+        security.setForeground(AppStyle.TEXT);
+        quote.setFont(AppStyle.BASE);
+        quote.setForeground(AppStyle.TEXT);
+        metrics.setFont(AppStyle.SMALL);
+        metrics.setForeground(AppStyle.MUTED);
+        lookupStatus.setFont(AppStyle.SMALL);
+        lookupStatus.setForeground(AppStyle.MUTED);
         panel.add(controls);
         panel.add(security);
         panel.add(quote);
@@ -100,16 +163,53 @@ public final class StockLookupView extends JPanel {
         return panel;
     }
 
+    private JPanel buildChartCard() {
+        CardPanel card = new CardPanel(new BorderLayout(0, 8));
+        JLabel chartTitle = new JLabel("Price history");
+        chartTitle.setFont(AppStyle.CARD_TITLE);
+        chartTitle.setForeground(AppStyle.TEXT);
+        card.add(chartTitle, BorderLayout.NORTH);
+        card.add(chart, BorderLayout.CENTER);
+        return card;
+    }
+
     private JPanel buildPortfolioPanel() {
-        JPanel panel = new JPanel(new BorderLayout(0, 6));
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
+        CardPanel panel = new CardPanel(new BorderLayout(0, 8));
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        controls.setOpaque(false);
+        portfolioStatus.setFont(AppStyle.BASE);
+        portfolioStatus.setForeground(AppStyle.TEXT);
         controls.add(add);
         controls.add(portfolioStatus);
         holdings.setEditable(false);
+        holdings.setFont(AppStyle.BASE);
+        holdings.setForeground(AppStyle.TEXT);
+        holdings.setBackground(Color.WHITE);
         holdings.getAccessibleContext().setAccessibleName("Portfolio holdings");
+        JScrollPane scroll = new JScrollPane(holdings);
+        scroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
         panel.add(controls, BorderLayout.NORTH);
-        panel.add(new JScrollPane(holdings), BorderLayout.CENTER);
+        panel.add(scroll, BorderLayout.CENTER);
         return panel;
+    }
+
+    private void updateUserLabel(LoggedInState state) {
+        userLabel.setText(state != null && state.isLoggedIn()
+                ? "Signed in as " + state.getUsername() : "Not signed in");
+    }
+
+    private void nameComponents() {
+        userLabel.setName("lookupUser");
+        ticker.setName("lookupTicker");
+        search.setName("lookupSearchButton");
+        add.setName("lookupAddButton");
+        security.setName("lookupSecurity");
+        quote.setName("lookupQuote");
+        metrics.setName("lookupMetrics");
+        lookupStatus.setName("lookupStatus");
+        portfolioStatus.setName("lookupPortfolioStatus");
+        holdings.setName("lookupHoldings");
+        chart.setName("lookupChart");
     }
 
     /** Captures the entered ticker and starts the lookup in the background. */
