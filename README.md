@@ -6,11 +6,11 @@ A portfolio tracking app for beginner and intermediate retail investors who hold
 
 | Member | GitHub | Lead use case | Supports |
 |--------|--------|---------------|----------|
-| Member A | @harounaiaydeh-dev| UC1: Account & Session | UC2 |
+| Haroun | @harounaiaydeh-dev| UC1: Account & Session | UC2 |
 | Ryan | @ryanssaleh | UC2: Portfolio Dashboard | UC1 |
 | Diego | @diegoAisa10 | UC3: Stock Lookup & Evaluator | UC4 |
 | Achu | @dev-Achu | UC4: Performance vs. Benchmark & Inflation | UC3 |
-| Member E | @seanb12345 | UC5: Rebalancing Planner | UC2 |
+| Sean | @seanb12345 | UC5: Rebalancing Planner | UC2 |
 
 Every member leads exactly one use case.
 
