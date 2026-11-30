@@ -12,6 +12,12 @@ public class PortfolioDataAccessException extends RuntimeException {
         super(message);
     }
 
+    /**
+     * Creates the exception with a message and the underlying cause.
+     *
+     * @param message a description of the failure
+     * @param cause   the original exception from the storage layer
+     */
     public PortfolioDataAccessException(String message, Throwable cause) {
         super(message, cause);
     }
