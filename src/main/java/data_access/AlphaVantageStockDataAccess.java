@@ -139,6 +139,83 @@ public final class AlphaVantageStockDataAccess
         }
     }
 
+    /** Uses traded ETF closes as proxies for the supported market indexes. */
+    @Override
+    public Benchmark getBenchmarkSeries(String benchmarkSymbol, LocalDate startDate, LocalDate endDate) {
+        if (benchmarkSymbol == null || benchmarkSymbol.isBlank()) {
+            return null;
+        }
+        String name = benchmarkSymbol.strip();
+        String ticker = name.toUpperCase(Locale.ROOT);
+        switch (ticker) {
+            case "S&P 500":
+            case "SPY":
+                ticker = "SPY";
+                name = "S&P 500 (SPY)";
+                break;
+            case "TSX":
+            case "XIU":
+            case "XIU.TO":
+            case "XIU.TRT":
+                ticker = "XIU.TRT";
+                name = "S&P/TSX 60 (XIU)";
+                break;
+            default:
+                break;
+        }
+        List<PricePoint> history = getPriceHistory(ticker, startDate, endDate);
+        return history.isEmpty() ? null : new Benchmark(name, ticker, history);
+    }
+
+    /** Returns closes within the requested dates, or an empty list if history is unavailable. */
+    @Override
+    public synchronized List<PricePoint> getPriceHistory(String ticker, LocalDate startDate, LocalDate endDate) {
+        if (ticker == null || ticker.isBlank() || startDate == null || endDate == null
+                || startDate.isAfter(endDate)) {
+            return List.of();
+        }
+        String symbol = ticker.strip().toUpperCase(Locale.ROOT);
+        if ("XIU".equals(symbol) || "XIU.TO".equals(symbol)) {
+            symbol = "XIU.TRT";
+        }
+        try {
+            // A compact series covers about 20 weeks. Use weekly data directly for older ranges.
+            boolean weekly = startDate.isBefore(LocalDate.now(clock).minusDays(DAILY_LOOKBACK_DAYS));
+            List<PricePoint> history = fetchHistory(symbol, weekly);
+            if (!weekly && history.size() >= COMPACT_DAILY_SESSIONS
+                    && startDate.isBefore(history.get(0).getDate())) {
+                history = fetchHistory(symbol, true);
+            }
+            List<PricePoint> inRange = new ArrayList<>();
+            for (PricePoint point : history) {
+                if (!point.getDate().isBefore(startDate) && !point.getDate().isAfter(endDate)) {
+                    inRange.add(point);
+                }
+            }
+            return List.copyOf(inRange);
+        } catch (StockDataException failure) {
+            return List.of();
+        }
+    }
+
+    /** Reuses cached closes or fetches and stores the full daily or weekly response for this ticker. */
+    private List<PricePoint> fetchHistory(String ticker, boolean weekly) throws StockDataException {
+        Map<String, Cached<List<PricePoint>>> histories = weekly ? weeklyHistories : dailyHistories;
+        Cached<List<PricePoint>> cached = histories.get(ticker);
+        if (isFresh(cached)) {
+            return cached.value;
+        }
+        String function = weekly ? "TIME_SERIES_WEEKLY" : "TIME_SERIES_DAILY";
+        String series = weekly ? "Weekly Time Series" : "Time Series (Daily)";
+        JsonObject data = child(request(function, ticker), series);
+        if (data.isEmpty()) {
+            throw new StockDataException("Price history is unavailable for " + ticker + ".");
+        }
+        List<PricePoint> history = parseHistory(data, new Security(ticker, ticker, AssetClass.STOCK));
+        histories.put(ticker, new Cached<>(history, clock.instant()));
+        return history;
+    }
+
     @Override
     public synchronized Benchmark getCpiSeries(LocalDate startDate, LocalDate endDate) {
         if (startDate == null || endDate == null || startDate.isAfter(endDate)) {
