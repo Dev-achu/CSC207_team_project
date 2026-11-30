@@ -29,8 +29,8 @@ final class TickerSuggestions {
     private static final List<String> TICKERS = List.of(
             "AAPL", "AMD", "AMZN", "BABA", "BND", "BRK.B", "COST", "DIS", "GLD", "GOOGL",
             "HD", "INTC", "JPM", "KO", "META", "MSFT", "NFLX", "NVDA", "ORCL", "PLTR",
-            "RY.TO", "SHOP", "SNOW", "SOFI", "SPOT", "SPY", "SQM", "SU.TO", "SUI", "SUSL",
-            "TD.TO", "TLT", "TSLA", "TSM", "V", "WMT", "XIU.TRT");
+            "RY.TRT", "SHOP", "SNOW", "SOFI", "SPOT", "SPY", "SQM", "SU.TRT", "SUI", "SUSL",
+            "TD.TRT", "TLT", "TSLA", "TSM", "V", "WMT", "XIU.TRT");
 
     private final JTextField input;
     private final Runnable search;

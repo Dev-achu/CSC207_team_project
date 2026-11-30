@@ -13,8 +13,10 @@ class TickerSuggestionsTest {
     void filtersPopularTickersByTheTypedPrefix() {
         assertEquals(List.of("SHOP", "SNOW", "SOFI", "SPOT", "SPY", "SQM"),
                 TickerSuggestions.matchingTickers("s"));
-        assertEquals(List.of("SU.TO", "SUI", "SUSL"), TickerSuggestions.matchingTickers(" su "));
-        assertEquals(List.of("SU.TO"), TickerSuggestions.matchingTickers("su."));
+        assertEquals(List.of("SU.TRT", "SUI", "SUSL"), TickerSuggestions.matchingTickers(" su "));
+        assertEquals(List.of("SU.TRT"), TickerSuggestions.matchingTickers("su."));
+        assertEquals(List.of("RY.TRT"), TickerSuggestions.matchingTickers("ry."));
+        assertEquals(List.of("TD.TRT"), TickerSuggestions.matchingTickers("td."));
     }
 
     /** Checks that the popup has no results for empty or unmatched input. */

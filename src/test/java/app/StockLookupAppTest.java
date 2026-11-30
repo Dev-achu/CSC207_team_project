@@ -9,6 +9,8 @@ import entity.StockSnapshot;
 import interface_adapter.account.LoggedInState;
 import interface_adapter.account.LoggedInViewModel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.stock_lookup.StockDataException;
 import use_case.stock_lookup.StockLookupDataAccessInterface;
@@ -37,8 +39,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Checks stock lookup display and purchase controls with stubbed market data. */
 class StockLookupAppTest {
     /** Checks lookup results, purchase availability after logout, and failed searches. */
-    @Test
-    void screenDisplaysLookupResultAndClearsItAfterFailedSearch() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void screenDisplaysLookupResultAndClearsItAfterFailedSearch(boolean unexpectedFailure) throws Exception {
         LocalDate date = LocalDate.of(2026, 1, 5);
         Security apple = new Security("AAPL", "Apple Inc.", AssetClass.STOCK);
         PricePoint quote = new PricePoint(apple, date, 190);
@@ -47,6 +50,9 @@ class StockLookupAppTest {
         StockLookupDataAccessInterface lookupData = ticker -> {
             submittedTicker.set(ticker);
             if (ticker.equals("UNKNOWN")) {
+                if (unexpectedFailure) {
+                    throw new IllegalStateException("Unexpected provider failure");
+                }
                 throw new StockDataException("Ticker not found: UNKNOWN.");
             }
             return new StockLookupDataAccessInterface.Result(snapshot, "");
@@ -110,8 +116,9 @@ class StockLookupAppTest {
         assertTrue(failureRendered.await(5, TimeUnit.SECONDS));
         assertEquals("UNKNOWN", submittedTicker.get());
         SwingUtilities.invokeAndWait(() -> {
-            JLabel error = find(view.get(), JLabel.class, label -> label.getText().startsWith("Ticker not found:"));
-            assertEquals("Ticker not found: UNKNOWN.", error.getText());
+            JLabel error = find(view.get(), JLabel.class, label -> "lookupStatus".equals(label.getName()));
+            assertEquals(unexpectedFailure ? "The operation could not be completed." : "Ticker not found: UNKNOWN.",
+                    error.getText());
             assertFalse(find(view.get(), JButton.class, button -> button.getText().equals("Add to portfolio"))
                     .isEnabled());
             assertNull(findOrNull(view.get(), JLabel.class,

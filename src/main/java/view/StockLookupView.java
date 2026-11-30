@@ -385,19 +385,25 @@ public final class StockLookupView extends JPanel {
                     get();
                 } catch (InterruptedException failure) {
                     Thread.currentThread().interrupt();
-                    if (status != portfolioStatus || owner == session.getState()) {
-                        status.setText("The operation was interrupted.");
-                    }
+                    showTaskFailure(status, owner, "The operation was interrupted.");
                 } catch (ExecutionException failure) {
-                    if (status != portfolioStatus || owner == session.getState()) {
-                        status.setText("The operation could not be completed.");
-                    }
+                    showTaskFailure(status, owner, "The operation could not be completed.");
                 } finally {
                     busy = false;
                     updateButtons();
                 }
             }
         }.execute();
+    }
+
+    /** Clears a failed lookup or reports a purchase failure to the originating session. */
+    private void showTaskFailure(JLabel status, LoggedInState owner, String message) {
+        if (status == lookupStatus) {
+            showLookup(StockLookupState.empty(message));
+        } else if (owner == session.getState()) {
+            status.setForeground(AppStyle.ERROR_TEXT);
+            status.setText(message);
+        }
     }
 
     /** Enables search when idle and enables buying when a signed-in user has a result. */
