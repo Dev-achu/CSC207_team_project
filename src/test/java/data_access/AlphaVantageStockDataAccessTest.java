@@ -1,6 +1,8 @@
 package data_access;
 
+import entity.Benchmark;
 import entity.Portfolio;
+import entity.PricePoint;
 import entity.Security;
 import entity.StockSnapshot;
 import entity.Transaction;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import use_case.dashboard.AddTransactionInteractor;
+import use_case.performance.PerformanceStockDataAccessInterface;
 import use_case.stock_lookup.StockDataException;
 import use_case.stock_lookup.StockLookupDataAccessInterface;
 import use_case.stock_lookup.StockLookupInputData;
@@ -39,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-/** Exercises market data lookups and dashboard integration with stubbed API responses. */
+/** Tests stock lookup, dashboard quotes, and performance history with stubbed API responses. */
 class AlphaVantageStockDataAccessTest {
     private static final String QUOTE = "{\"Global Quote\":{\"05. price\":\"191.25\","
             + "\"07. latest trading day\":\"2026-01-06\"}}";
@@ -48,10 +51,12 @@ class AlphaVantageStockDataAccessTest {
     private static final String OVERVIEW = "{\"Name\":\"Apple Inc.\",\"PERatio\":\"25.4\","
             + "\"52WeekLow\":\"None\",\"52WeekHigh\":\"220.00\"}";
 
+    /** Checks that lookup results can supply dashboard quotes and performance history without extra calls. */
     @Test
     void parsesQuoteAndSortedHistoryAndCachesRequestsForDashboard() throws Exception {
         List<URI> requests = new ArrayList<>();
-        AlphaVantageStockDataAccess dataAccess = dataAccess(uri -> {
+        Clock clock = Clock.fixed(Instant.parse("2026-01-07T00:00:00Z"), ZoneOffset.UTC);
+        AlphaVantageStockDataAccess dataAccess = new AlphaVantageStockDataAccess("test-key", clock, uri -> {
             requests.add(uri);
             return response(uri);
         });
@@ -69,8 +74,36 @@ class AlphaVantageStockDataAccessTest {
         assertNotNull(security);
         assertEquals("Apple Inc.", security.getName());
         assertEquals(191.25, dataAccess.getCurrentPrice("AAPL"));
+        LocalDate day = LocalDate.of(2026, 1, 5);
+        PerformanceStockDataAccessInterface performanceData = dataAccess;
+        List<PricePoint> prices = performanceData.getPriceHistory("AAPL", day, day);
+        assertEquals(1, prices.size());
+        assertEquals(190.0, prices.get(0).getClose());
         assertEquals(3, requests.size());
         assertTrue(requests.get(0).toString().contains("function=GLOBAL_QUOTE&symbol=AAPL"));
+    }
+
+    /** Checks weekly closes, benchmark symbol mapping, and cache reuse across date queries. */
+    @Test
+    void longBenchmarkRangeUsesRealWeeklyClosesAndCachesBySymbol() {
+        List<URI> requests = new ArrayList<>();
+        Clock clock = Clock.fixed(Instant.parse("2026-01-07T00:00:00Z"), ZoneOffset.UTC);
+        PerformanceStockDataAccessInterface dataAccess = new AlphaVantageStockDataAccess("test-key", clock, uri -> {
+            requests.add(uri);
+            return "{\"Weekly Time Series\":{\"2026-01-02\":{\"4. close\":\"210\"},"
+                    + "\"2025-07-04\":{\"4. close\":\"200\"},\"2025-06-27\":{\"4. close\":\"195\"}}}";
+        });
+        LocalDate start = LocalDate.of(2025, 7, 4);
+        LocalDate end = LocalDate.of(2026, 1, 2);
+
+        Benchmark benchmark = dataAccess.getBenchmarkSeries("TSX", start, end);
+
+        assertNotNull(benchmark);
+        assertEquals("XIU.TRT", benchmark.getSymbol());
+        assertEquals(0.05, benchmark.getTotalReturn(start, end), 0.0001);
+        assertEquals(2, dataAccess.getPriceHistory("XIU", start, end).size());
+        assertEquals(1, requests.size());
+        assertTrue(requests.get(0).getQuery().startsWith("function=TIME_SERIES_WEEKLY&symbol=XIU.TRT&"));
     }
 
     @Test

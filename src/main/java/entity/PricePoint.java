@@ -16,8 +16,8 @@ public class PricePoint {
      *
      * @param security the security this price belongs to
      * @param date     the observation date
-     * @param close    the closing price on that date; must be greater than 0
-     * @throws IllegalArgumentException if security or date is null, or close is not positive
+     * @param close    the positive, finite closing price on that date
+     * @throws IllegalArgumentException if security or date is null, or close is invalid
      */
     public PricePoint(Security security, LocalDate date, double close) {
         if (security == null) {
@@ -26,8 +26,8 @@ public class PricePoint {
         if (date == null) {
             throw new IllegalArgumentException("Date must not be null.");
         }
-        if (close <= 0) {
-            throw new IllegalArgumentException("Close price must be greater than 0.");
+        if (!Double.isFinite(close) || close <= 0) {
+            throw new IllegalArgumentException("Close price must be positive and finite.");
         }
         this.security = security;
         this.date = date;
@@ -39,15 +39,15 @@ public class PricePoint {
      * that is not tied to a tradable {@link Security}.
      *
      * @param date  the observation date
-     * @param close the closing index level on that date; must be greater than 0
-     * @throws IllegalArgumentException if date is null or close is not positive
+     * @param close the positive, finite closing index level on that date
+     * @throws IllegalArgumentException if date is null or close is invalid
      */
     public PricePoint(LocalDate date, double close) {
         if (date == null) {
             throw new IllegalArgumentException("Date must not be null.");
         }
-        if (close <= 0) {
-            throw new IllegalArgumentException("Close price must be greater than 0.");
+        if (!Double.isFinite(close) || close <= 0) {
+            throw new IllegalArgumentException("Close price must be positive and finite.");
         }
         this.security = null;
         this.date = date;

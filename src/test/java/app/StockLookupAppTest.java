@@ -6,6 +6,8 @@ import entity.PricePoint;
 import entity.Security;
 import entity.StockMetrics;
 import entity.StockSnapshot;
+import interface_adapter.account.LoggedInState;
+import interface_adapter.account.LoggedInViewModel;
 import org.junit.jupiter.api.Test;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.stock_lookup.StockDataException;
@@ -31,8 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Checks that the assembled screen displays and clears results using stubbed market data. */
+/** Checks stock lookup display and purchase controls with stubbed market data. */
 class StockLookupAppTest {
+    /** Checks lookup results, purchase availability after logout, and failed searches. */
     @Test
     void screenDisplaysLookupResultAndClearsItAfterFailedSearch() throws Exception {
         LocalDate date = LocalDate.of(2026, 1, 5);
@@ -61,8 +64,10 @@ class StockLookupAppTest {
 
         CountDownLatch rendered = new CountDownLatch(1);
         AtomicReference<StockLookupView> view = new AtomicReference<>();
+        LoggedInViewModel session = new LoggedInViewModel();
         SwingUtilities.invokeAndWait(() -> {
-            view.set(StockLookupApp.createView(lookupData, dashboardData, new InMemoryPortfolioRepository(), "diego"));
+            session.getState().setUsername("diego");
+            view.set(StockLookupApp.createView(lookupData, dashboardData, new InMemoryPortfolioRepository(), session));
             JButton add = find(view.get(), JButton.class, button -> button.getText().equals("Add to portfolio"));
             assertFalse(add.isEnabled());
             add.addPropertyChangeListener("enabled", event -> {
@@ -77,6 +82,13 @@ class StockLookupAppTest {
 
         assertTrue(rendered.await(5, TimeUnit.SECONDS));
         assertEquals("AAPL", submittedTicker.get());
+        SwingUtilities.invokeAndWait(() -> {
+            session.setState(new LoggedInState());
+            session.firePropertyChanged();
+        });
+        SwingUtilities.invokeAndWait(() ->
+                assertFalse(find(view.get(), JButton.class, button -> button.getText().equals("Add to portfolio"))
+                        .isEnabled()));
         CountDownLatch failureRendered = new CountDownLatch(1);
         SwingUtilities.invokeAndWait(() -> {
             JLabel latest = find(view.get(), JLabel.class, label -> label.getText().startsWith("Latest close:"));
