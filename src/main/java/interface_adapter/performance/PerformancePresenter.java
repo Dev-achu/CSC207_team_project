@@ -64,6 +64,22 @@ public class PerformancePresenter implements PerformanceOutputBoundary {
                     formatPercent(point.getInflationRate())));
         }
         state.setChartRows(rows);
+
+        // The same points as numbers (percent), so the View can draw a line chart.
+        List<String> dates = new ArrayList<>();
+        List<Double> portfolioSeries = new ArrayList<>();
+        List<Double> benchmarkSeries = new ArrayList<>();
+        List<Double> inflationSeries = new ArrayList<>();
+        for (ComparisonPoint point : outputData.getSeries()) {
+            dates.add(point.getDate().toString());
+            portfolioSeries.add(point.getPortfolioReturn() * 100);
+            benchmarkSeries.add(point.getBenchmarkReturn() * 100);
+            inflationSeries.add(point.getInflationRate() * 100);
+        }
+        state.setChartDates(dates);
+        state.setPortfolioSeries(portfolioSeries);
+        state.setBenchmarkSeries(benchmarkSeries);
+        state.setInflationSeries(inflationSeries);
         state.setError("");
 
         performanceViewModel.setState(state);
