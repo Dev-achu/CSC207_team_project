@@ -34,6 +34,14 @@ public final class StockLookupApp {
     public static StockLookupView createView(StockLookupDataAccessInterface stockData,
                                              DashboardStockDataAccessInterface dashboardData,
                                              PortfolioRepository portfolios, LoggedInViewModel session) {
+        return createView(stockData, dashboardData, portfolios, session, () -> { });
+    }
+
+    /** Composes the screen and runs a callback whenever a purchase is recorded. */
+    public static StockLookupView createView(StockLookupDataAccessInterface stockData,
+                                             DashboardStockDataAccessInterface dashboardData,
+                                             PortfolioRepository portfolios, LoggedInViewModel session,
+                                             Runnable onPurchaseRecorded) {
         StockLookupViewModel lookupModel = new StockLookupViewModel();
         StockLookupPresenter lookupPresenter = new StockLookupPresenter(lookupModel);
         StockLookupInteractor lookup = new StockLookupInteractor(stockData, lookupPresenter);
@@ -45,7 +53,8 @@ public final class StockLookupApp {
                 portfolios, dashboardData, dashboardPresenter);
         AddTransactionController transactionController = new AddTransactionController(addTransaction);
 
-        return new StockLookupView(lookupController, lookupModel, transactionController, dashboardModel, session);
+        return new StockLookupView(
+                lookupController, lookupModel, transactionController, dashboardModel, session, onPurchaseRecorded);
     }
 
     /** Checks the environment first, then the local .env file. */

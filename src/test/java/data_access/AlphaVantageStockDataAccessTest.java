@@ -294,6 +294,14 @@ class AlphaVantageStockDataAccessTest {
         assertEquals(3, requests.size());
     }
 
+    @Test
+    void infersAssetClassForBondsCommoditiesCashAndStocks() {
+        assertEquals(entity.AssetClass.STOCK, AlphaVantageStockDataAccess.inferAssetClass("AAPL", "Apple Inc."));
+        assertEquals(entity.AssetClass.BOND, AlphaVantageStockDataAccess.inferAssetClass("BND", "Vanguard Total Bond Market ETF"));
+        assertEquals(entity.AssetClass.COMMODITY, AlphaVantageStockDataAccess.inferAssetClass("GLD", "SPDR Gold Shares"));
+        assertEquals(entity.AssetClass.CASH, AlphaVantageStockDataAccess.inferAssetClass("CASH", "Cash Reserve"));
+    }
+
     private void assertInvalidResponse(AlphaVantageStockDataAccess dataAccess) {
         StockDataException failure = assertThrows(StockDataException.class, () -> dataAccess.lookup("AAPL"));
         assertEquals("Alpha Vantage returned an invalid response.", failure.getMessage());

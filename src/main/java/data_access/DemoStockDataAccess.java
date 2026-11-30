@@ -4,16 +4,21 @@ import entity.AssetClass;
 import entity.Benchmark;
 import entity.PricePoint;
 import entity.Security;
+import entity.StockMetrics;
+import entity.StockSnapshot;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.dashboard.PriceUnavailableException;
 import use_case.performance.PerformanceStockDataAccessInterface;
 import use_case.rebalance.RebalanceStockDataAccessInterface;
+import use_case.stock_lookup.StockDataException;
+import use_case.stock_lookup.StockLookupDataAccessInterface;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -29,13 +34,15 @@ import java.util.Map;
  * with a real data source in the app's wiring without changing any
  * interactor.</p>
  */
-public class DemoStockDataAccess implements DashboardStockDataAccessInterface,
-        RebalanceStockDataAccessInterface, PerformanceStockDataAccessInterface {
+public class DemoStockDataAccess implements StockLookupDataAccessInterface,
+        DashboardStockDataAccessInterface, RebalanceStockDataAccessInterface,
+        PerformanceStockDataAccessInterface {
     private static final int DAYS_BETWEEN_POINTS = 7;
 
     private final Map<String, Security> securities = new HashMap<>();
     private final Map<String, Double> prices = new HashMap<>();
     private final Map<String, double[]> trends = new HashMap<>();
+    private final Map<String, Double> peRatios = new HashMap<>();
     private final Map<String, String> benchmarkNames = new HashMap<>();
     private final LocalDate today;
 
@@ -60,8 +67,16 @@ public class DemoStockDataAccess implements DashboardStockDataAccessInterface,
         add("BND", "Vanguard Total Bond Market ETF", AssetClass.BOND, 72.00, 0.03, 0.01, 3.4);
         add("TLT", "iShares 20+ Year Treasury Bond ETF", AssetClass.BOND, 92.00, -0.02, 0.02, 4.0);
         add("GLD", "SPDR Gold Shares", AssetClass.COMMODITY, 240.00, 0.20, 0.03, 1.7);
-        // A Canadian index fund, used only as a benchmark.
-        trends.put("XIU", new double[] {38.00, 0.08, 0.025, 2.8});
+        add("CASH", "Cash Reserve", AssetClass.CASH, 1.00, 0.00, 0.00, 0.0);
+        add("BIL", "SPDR Bloomberg 1-3 Month T-Bill ETF", AssetClass.CASH, 91.50, 0.04, 0.002, 0.5);
+        // A Canadian index fund, used as a benchmark and lookup ticker.
+        add("XIU", "iShares S&P/TSX 60 Index ETF", AssetClass.STOCK, 38.00, 0.08, 0.025, 2.8);
+
+        peRatios.put("AAPL", 28.5);
+        peRatios.put("MSFT", 34.2);
+        peRatios.put("GOOGL", 23.8);
+        peRatios.put("SPY", 25.4);
+        peRatios.put("XIU", 17.6);
 
         benchmarkNames.put("SPY", "S&P 500");
         benchmarkNames.put("XIU", "S&P/TSX 60");
@@ -72,6 +87,28 @@ public class DemoStockDataAccess implements DashboardStockDataAccessInterface,
         securities.put(ticker, new Security(ticker, name, assetClass));
         prices.put(ticker, price);
         trends.put(ticker, new double[] {price, yearlyGrowth, wave, waveOffset});
+    }
+
+    @Override
+    public Result lookup(String ticker) throws StockDataException {
+        String normalized = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+        Security security = securities.get(normalized);
+        Double currentPrice = prices.get(normalized);
+        if (security == null || currentPrice == null) {
+            throw new StockDataException("Ticker not found: " + normalized + ".");
+        }
+        PricePoint quote = new PricePoint(security, today, currentPrice);
+        List<PricePoint> history = getPriceHistory(normalized, today.minusDays(140), today);
+        List<PricePoint> yearHistory = getPriceHistory(normalized, today.minusYears(1), today);
+        double low = currentPrice;
+        double high = currentPrice;
+        for (PricePoint point : yearHistory) {
+            low = Math.min(low, point.getClose());
+            high = Math.max(high, point.getClose());
+        }
+        String fundamentalsWarning = peRatios.containsKey(normalized) ? "" : "Fundamentals are unavailable.";
+        StockMetrics metrics = new StockMetrics(peRatios.get(normalized), low, high);
+        return new Result(new StockSnapshot(quote, history, metrics), "", fundamentalsWarning);
     }
 
     @Override

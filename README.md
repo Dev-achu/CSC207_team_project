@@ -1,4 +1,4 @@
-# <Project Name>: Portfolio Tracker & Rebalancer
+# Portfolio Tracker & Rebalancer
 
 A portfolio tracking app for beginner and intermediate retail investors who hold a mix of stocks, bonds, and commodities. Users record their holdings, look up securities, see how their portfolio performs against market indexes and inflation, and get a concrete plan for rebalancing back to their target allocation. The app never places trades; it only informs and plans.
 
@@ -117,26 +117,38 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 
 ## Tech & APIs
 
-- **Language / UI:** <fill in>
-- **Market data (UC3):** [Alpha Vantage](https://www.alphavantage.co/documentation/) provides the latest end-of-day quote, up to 100 daily closes, and available fundamentals.
-- **Inflation data:** <FRED or Statistics Canada>
-- **Persistence:** <file/JSON, SQLite, or similar>
-- **Testing:** <JUnit / pytest>, with stubbed data access
+- **Language / UI:** Java 11+, Swing GUI
+- **Market data (UC2–UC5):** [Alpha Vantage](https://www.alphavantage.co/documentation/) provides the latest end-of-day quote, daily/weekly closes, and fundamentals, with automatic offline fallback to built-in demo market data (`AAPL`, `MSFT`, `GOOGL`, `SPY`, `BND`, `TLT`, `GLD`, `CASH`, `BIL`, `XIU`).
+- **Inflation data (UC4):** Pre-seeded U.S. BLS Consumer Price Index (CPI-U) monthly observations in SQLite (`DatabaseInflationDataGateway`), with Alpha Vantage CPI and demo CPI fallback.
+- **Persistence:** SQLite (`portfolio_tracker.db` via `sqlite-jdbc`) for accounts (`DatabaseUserRepository`), portfolios (`DatabasePortfolioRepository`), and CPI observations (`DatabaseInflationDataGateway`), plus JSON file repository implementations (`FileUserRepository`, `FilePortfolioRepository`).
+- **Testing:** JUnit 5 (`junit-jupiter`), with stubbed/in-memory and temporary SQLite data access.
 - **API keys:** stored in a local `.env` file, never committed. See Setup.
 
 ## Setup & Running
 
 1. Clone the repo.
-2. Copy `.env.example` to `.env` and add your API keys.
-3. Build and run: `<commands>`
-4. Run tests: `<commands>`
+2. (Optional) Copy `.env.example` to `.env` and set `ALPHAVANTAGE_API_KEY` to your Alpha Vantage key. If omitted or if the daily rate limit is reached, the app automatically falls back to built-in demo market data for standard tickers (`AAPL`, `MSFT`, `GOOGL`, `SPY`, `BND`, `TLT`, `GLD`, `CASH`, `BIL`, `XIU`).
+3. Build and run the integrated application:
+   ```bash
+   mvn compile exec:java
+   ```
+   *(Or explicitly: `mvn compile exec:java "-Dexec.mainClass=app.Main"` / `mvn compile exec:java "-Dexec.mainClass=app.AccountApp"`)*
+4. Run tests:
+   ```bash
+   mvn test
+   ```
 
-### Run the stock lookup demo
+### Run the integrated application
 
-1. Use Java 11 or newer and Maven. Copy `.env.example` to `.env` and set `ALPHAVANTAGE_API_KEY` to your Alpha Vantage key. You can also set the environment variable directly.
-2. Run `mvn compile exec:java "-Dexec.mainClass=app.StockLookupApp"`.
-3. Sign up or log in, then look up a stock such as `AAPL`. Select **Add to portfolio** to record a buy in your signed-in account's portfolio. Demo portfolios are held in memory until the app closes.
-4. Run `mvn test` to verify the use case and data access implementation with stubbed market responses.
+1. Use Java 11 or newer and Maven. Copy `.env.example` to `.env` and set `ALPHAVANTAGE_API_KEY` to your Alpha Vantage key (or leave blank to use built-in demo tickers).
+2. Run `mvn compile exec:java`.
+3. Sign up or log in, then navigate across all four feature tabs in the signed-in workspace:
+   - **Dashboard (UC2):** Add buy/sell transactions, view total portfolio market value, and inspect asset-class allocation.
+   - **Stock Lookup (UC3):** Search a ticker such as `AAPL`, `MSFT`, `BND`, or `GLD`, view its price chart and fundamentals, and click **Add to portfolio** to record a buy in your signed-in account's portfolio.
+   - **Performance (UC4):** Compare your portfolio's nominal and inflation-adjusted returns against the S&P 500 (`SPY`), S&P/TSX 60 (`XIU`), and CPI inflation.
+   - **Rebalance (UC5):** Enter target asset-class percentages and a drift threshold to compute exact buy/sell rebalancing trades by asset class and by holding.
+4. All user accounts and portfolio transactions are persisted automatically to `portfolio_tracker.db`.
+5. Run `mvn test` to verify all five use cases, interface adapters, views, and data access implementations.
 
 A new ticker can use up to three requests. Leave the app running between rehearsal and the demo if they are within an hour, keep the demo to a few tickers, and repeat those tickers to reuse the in-memory cache. The standard free key allows [25 requests per day](https://www.alphavantage.co/support/api-key/). Alpha Vantage also offers unlimited requests for verified educational projects. Keep the key in the environment or in the ignored `.env` file.
 
@@ -162,15 +174,15 @@ The performance adapter can share cached daily closes with lookup. For longer ra
 
 ## Progress Checklist
 
-- [ ] Repo created and shared with all members
-- [ ] README blueprint finalized
-- [ ] Use cases assigned
-- [ ] Entities implemented and tested
-- [ ] UC1 Account & Session
-- [ ] UC2 Portfolio Dashboard
-- [ ] UC3 Stock Lookup & Evaluator
-- [ ] UC4 Performance vs. Benchmark & Inflation
-- [ ] UC5 Rebalancing Planner
+- [x] Repo created and shared with all members
+- [x] README blueprint finalized
+- [x] Use cases assigned
+- [x] Entities implemented and tested
+- [x] UC1 Account & Session
+- [x] UC2 Portfolio Dashboard
+- [x] UC3 Stock Lookup & Evaluator
+- [x] UC4 Performance vs. Benchmark & Inflation
+- [x] UC5 Rebalancing Planner
 
 ## Risks & Mitigations
 

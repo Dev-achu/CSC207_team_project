@@ -160,6 +160,15 @@ public class DashboardView extends JPanel {
         return dashboardViewModel.getViewName();
     }
 
+    /** Reloads the signed-in user's portfolio dashboard from the shared repository. */
+    public void refresh() {
+        onEdt(() -> {
+            if (loggedInViewModel.getState().isLoggedIn()) {
+                loadDashboard();
+            }
+        });
+    }
+
     // ---- actions ----
 
     /** Reads the form and asks the controller to add the transaction. */

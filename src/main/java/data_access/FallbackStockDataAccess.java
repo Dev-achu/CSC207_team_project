@@ -1,0 +1,125 @@
+package data_access;
+
+import entity.Benchmark;
+import entity.PricePoint;
+import entity.Security;
+import use_case.InflationDataGateway;
+import use_case.dashboard.DashboardStockDataAccessInterface;
+import use_case.dashboard.PriceUnavailableException;
+import use_case.performance.PerformanceStockDataAccessInterface;
+import use_case.rebalance.RebalanceStockDataAccessInterface;
+import use_case.stock_lookup.StockDataException;
+import use_case.stock_lookup.StockLookupDataAccessInterface;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Combines live Alpha Vantage market data and SQLite CPI observations with the
+ * built-in demo market and CPI sources as a fallback when no API key is set,
+ * when the daily request quota is exhausted, or when offline.
+ */
+public final class FallbackStockDataAccess
+        implements StockLookupDataAccessInterface, DashboardStockDataAccessInterface,
+        RebalanceStockDataAccessInterface, PerformanceStockDataAccessInterface, InflationDataGateway {
+    private final AlphaVantageStockDataAccess primary;
+    private final DemoStockDataAccess fallback;
+    private final InflationDataGateway primaryInflation;
+    private final InflationDataGateway fallbackInflation;
+
+    /**
+     * Creates a data access gateway backed by Alpha Vantage, SQLite CPI data,
+     * and the built-in demo fallback sources.
+     *
+     * @param primary          the live Alpha Vantage market data client
+     * @param primaryInflation the primary CPI source (e.g. {@link DatabaseInflationDataGateway})
+     */
+    public FallbackStockDataAccess(AlphaVantageStockDataAccess primary,
+                                   InflationDataGateway primaryInflation) {
+        this(primary, new DemoStockDataAccess(), primaryInflation, new DemoInflationDataGateway());
+    }
+
+    /**
+     * Creates a data access gateway with explicit primary and fallback sources.
+     *
+     * @param primary           the live Alpha Vantage market data client
+     * @param fallback          the built-in demo stock data source
+     * @param primaryInflation  the primary CPI source
+     * @param fallbackInflation the fallback CPI source
+     */
+    public FallbackStockDataAccess(AlphaVantageStockDataAccess primary,
+                                   DemoStockDataAccess fallback,
+                                   InflationDataGateway primaryInflation,
+                                   InflationDataGateway fallbackInflation) {
+        this.primary = primary;
+        this.fallback = fallback;
+        this.primaryInflation = primaryInflation;
+        this.fallbackInflation = fallbackInflation;
+    }
+
+    @Override
+    public Result lookup(String ticker) throws StockDataException {
+        try {
+            return primary.lookup(ticker);
+        } catch (StockDataException failure) {
+            if (failure.getMessage() != null && failure.getMessage().startsWith("Ticker not found:")) {
+                throw failure;
+            }
+            return fallback.lookup(ticker);
+        }
+    }
+
+    @Override
+    public Security findSecurity(String ticker) {
+        String normalized = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+        Security found = primary.findSecurity(normalized);
+        if (found != null) {
+            return found;
+        }
+        return fallback.findSecurity(normalized);
+    }
+
+    @Override
+    public double getCurrentPrice(String ticker) throws PriceUnavailableException {
+        String normalized = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+        try {
+            return primary.getCurrentPrice(normalized);
+        } catch (PriceUnavailableException failure) {
+            return fallback.getCurrentPrice(normalized);
+        }
+    }
+
+    @Override
+    public List<PricePoint> getPriceHistory(String ticker, LocalDate startDate, LocalDate endDate) {
+        List<PricePoint> history = primary.getPriceHistory(ticker, startDate, endDate);
+        if (!history.isEmpty()) {
+            return history;
+        }
+        return fallback.getPriceHistory(ticker, startDate, endDate);
+    }
+
+    @Override
+    public Benchmark getBenchmarkSeries(String benchmarkSymbol, LocalDate startDate, LocalDate endDate) {
+        Benchmark benchmark = primary.getBenchmarkSeries(benchmarkSymbol, startDate, endDate);
+        if (benchmark != null && benchmark.hasDataInRange(startDate, endDate)) {
+            return benchmark;
+        }
+        return fallback.getBenchmarkSeries(benchmarkSymbol, startDate, endDate);
+    }
+
+    @Override
+    public Benchmark getCpiSeries(LocalDate startDate, LocalDate endDate) {
+        if (primaryInflation != null) {
+            Benchmark cpi = primaryInflation.getCpiSeries(startDate, endDate);
+            if (cpi != null && cpi.hasDataInRange(startDate, endDate)) {
+                return cpi;
+            }
+        }
+        Benchmark apiCpi = primary.getCpiSeries(startDate, endDate);
+        if (apiCpi != null && apiCpi.hasDataInRange(startDate, endDate)) {
+            return apiCpi;
+        }
+        return fallbackInflation == null ? null : fallbackInflation.getCpiSeries(startDate, endDate);
+    }
+}

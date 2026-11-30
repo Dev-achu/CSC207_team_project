@@ -1,9 +1,15 @@
 package app;
 
 import data_access.AlphaVantageStockDataAccess;
+import data_access.DatabaseConnection;
+import data_access.DatabaseInflationDataGateway;
+import data_access.DatabasePortfolioRepository;
+import data_access.DatabaseUserRepository;
+import data_access.DemoInflationDataGateway;
+import data_access.FallbackStockDataAccess;
 import data_access.InMemoryPortfolioRepository;
-import data_access.account.FileUserRepository;
 import data_access.account.Pbkdf2PasswordHasher;
+import interface_adapter.account.LoggedInState;
 import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.account.LoginController;
 import interface_adapter.account.LoginPresenter;
@@ -13,6 +19,7 @@ import interface_adapter.account.LogoutPresenter;
 import interface_adapter.account.SignupController;
 import interface_adapter.account.SignupPresenter;
 import interface_adapter.account.SignupViewModel;
+import use_case.InflationDataGateway;
 import use_case.PortfolioRepository;
 import use_case.UserRepository;
 import use_case.account.LoginInteractor;
@@ -20,63 +27,104 @@ import use_case.account.LogoutInteractor;
 import use_case.account.PasswordHasher;
 import use_case.account.PasswordPolicy;
 import use_case.account.SignupInteractor;
+import use_case.dashboard.DashboardStockDataAccessInterface;
+import use_case.performance.PerformanceStockDataAccessInterface;
+import use_case.rebalance.RebalanceStockDataAccessInterface;
+import use_case.stock_lookup.StockLookupDataAccessInterface;
+import view.StockLookupView;
 import view.account.AccountViewManager;
 import view.account.LoggedInView;
 import view.account.LoginView;
 import view.account.SignupView;
+import view.dashboard.DashboardView;
+import view.performance.PerformanceView;
+import view.rebalance.RebalanceView;
 
 import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Starts the account screens and connects stock lookup and the rebalancing
- * planner to the shared login session.
+ * Starts the integrated Portfolio Tracker &amp; Rebalancer application,
+ * wiring UC1 (Account &amp; Session), UC2 (Portfolio Dashboard),
+ * UC3 (Stock Lookup &amp; Evaluator), UC4 (Performance vs. Benchmark &amp; Inflation),
+ * and UC5 (Rebalancing Planner) to shared SQLite persistence and market data.
  */
 public final class AccountApp {
-    /** Where accounts are saved. Listed in .gitignore so it is never committed. */
-    private static final Path USERS_FILE = Path.of("users.json");
+    /** Where accounts, portfolios, and CPI observations are stored locally. */
+    private static final Path DATABASE_FILE = DatabaseConnection.DEFAULT_DATABASE_FILE;
 
     private AccountApp() {
     }
 
-    /** Loads the stock data configuration and opens the account window on Swing's event thread. */
+    /** Loads the market data and SQLite configuration and opens the application window on Swing's event thread. */
     public static void main(String[] args) throws IOException {
-        // Plain (not bold) text in Java's default look, matching the other screens.
+        // Plain (not bold) text in Java's default look, matching every screen.
         UIManager.put("swing.boldMetal", Boolean.FALSE);
-        AlphaVantageStockDataAccess stockData = new AlphaVantageStockDataAccess(StockLookupApp.readApiKey());
+        DatabaseConnection database = new DatabaseConnection(DATABASE_FILE);
+        UserRepository users = new DatabaseUserRepository(database);
+        PortfolioRepository portfolios = new DatabasePortfolioRepository(database);
+        InflationDataGateway cpiDatabase = new DatabaseInflationDataGateway(database);
+        AlphaVantageStockDataAccess alphaVantage = new AlphaVantageStockDataAccess(StockLookupApp.readApiKey());
+        FallbackStockDataAccess marketData = new FallbackStockDataAccess(alphaVantage, cpiDatabase);
+
         SwingUtilities.invokeLater(() -> {
             AccountViewManager screens = createScreens(
-                    new FileUserRepository(USERS_FILE), new Pbkdf2PasswordHasher(), stockData);
-            JFrame window = new JFrame("Portfolio Tracker");
+                    users, new Pbkdf2PasswordHasher(), portfolios,
+                    marketData, marketData, marketData, marketData, marketData);
+            JFrame window = new JFrame("Portfolio Tracker & Rebalancer");
             window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             window.setContentPane(screens);
             window.pack();
-            window.setMinimumSize(window.getSize());
+            window.setMinimumSize(new Dimension(880, 700));
+            window.setSize(new Dimension(1020, 820));
             window.setLocationRelativeTo(null);
             window.setVisible(true);
         });
     }
 
     /**
-     * Wires the sign-up, log-in and log-out flows and returns their screens,
-     * starting on the log-in screen with stock data requests disabled.
+     * Wires the sign-up, log-in and log-out flows and all four feature tabs
+     * with in-memory portfolios and offline demo fallback data.
      *
      * @param users  where accounts are loaded and saved
      * @param hasher hashes and checks passwords
-     * @return the account screens, ready to place in a window
+     * @return the account and feature screens, ready to place in a window
      */
     public static AccountViewManager createScreens(UserRepository users, PasswordHasher hasher) {
-        return createScreens(users, hasher, new AlphaVantageStockDataAccess(""));
+        FallbackStockDataAccess offlineData = new FallbackStockDataAccess(
+                new AlphaVantageStockDataAccess(""), new DemoInflationDataGateway());
+        return createScreens(users, hasher, new InMemoryPortfolioRepository(),
+                offlineData, offlineData, offlineData, offlineData, offlineData);
     }
 
-    /** Builds the login flow and gives the feature screens the same session model and portfolios. */
-    private static AccountViewManager createScreens(UserRepository users, PasswordHasher hasher,
-                                                   AlphaVantageStockDataAccess stockData) {
+    /**
+     * Builds the login flow and wires all four feature screens (Dashboard,
+     * Stock Lookup, Performance, Rebalance) to the shared session and repositories.
+     *
+     * @param users           where user accounts are stored
+     * @param hasher          hashes and verifies passwords
+     * @param portfolios      where portfolios and transactions are stored
+     * @param lookupData      market quote, history and metrics source for UC3
+     * @param dashboardData   security lookup and current price source for UC2
+     * @param performanceData price history and benchmark source for UC4
+     * @param rebalanceData   current price source for UC5
+     * @param inflationData   CPI inflation series source for UC4
+     * @return the root screen manager
+     */
+    public static AccountViewManager createScreens(UserRepository users,
+                                                   PasswordHasher hasher,
+                                                   PortfolioRepository portfolios,
+                                                   StockLookupDataAccessInterface lookupData,
+                                                   DashboardStockDataAccessInterface dashboardData,
+                                                   PerformanceStockDataAccessInterface performanceData,
+                                                   RebalanceStockDataAccessInterface rebalanceData,
+                                                   InflationDataGateway inflationData) {
         SignupViewModel signupViewModel = new SignupViewModel();
         LoginViewModel loginViewModel = new LoginViewModel();
         LoggedInViewModel loggedInViewModel = new LoggedInViewModel();
@@ -94,14 +142,32 @@ public final class AccountApp {
         LoginView loginView = new LoginView(loginController, loginViewModel, screens::showSignup);
         LoggedInView loggedInView = new LoggedInView(logoutController, loggedInViewModel);
 
-        // One portfolio store for every feature, so stocks bought in Stock Lookup
-        // are the ones the Rebalancing Planner plans trades for.
-        PortfolioRepository portfolios = new InMemoryPortfolioRepository();
+        // One shared portfolio store for every feature: purchases in Dashboard or Stock Lookup
+        // are immediately visible in Dashboard, Performance, and Rebalance.
+        DashboardView dashboardView = DashboardApp.createView(portfolios, dashboardData, loggedInViewModel);
+        StockLookupView stockLookupView = StockLookupApp.createView(
+                lookupData, dashboardData, portfolios, loggedInViewModel, dashboardView::refresh);
+        PerformanceView performanceView = PerformanceApp.createView(
+                portfolios, performanceData, inflationData, loggedInViewModel);
+        RebalanceView rebalanceView = RebalanceApp.createView(portfolios, rebalanceData, loggedInViewModel);
+
         JTabbedPane features = new JTabbedPane();
         features.setName("featureTabs");
-        features.addTab("Stock Lookup",
-                StockLookupApp.createView(stockData, stockData, portfolios, loggedInViewModel));
-        features.addTab("Rebalance", RebalanceApp.createView(portfolios, stockData, loggedInViewModel));
+        features.addTab("Dashboard", dashboardView);
+        features.addTab("Stock Lookup", stockLookupView);
+        features.addTab("Performance", performanceView);
+        features.addTab("Rebalance", rebalanceView);
+        features.addChangeListener(e -> {
+            if (features.getSelectedComponent() == dashboardView) {
+                dashboardView.refresh();
+            }
+        });
+        loggedInViewModel.addPropertyChangeListener(e -> SwingUtilities.invokeLater(() -> {
+            LoggedInState state = (LoggedInState) e.getNewValue();
+            if (state != null && state.isLoggedIn()) {
+                features.setSelectedIndex(0);
+            }
+        }));
         loggedInView.add(features, BorderLayout.CENTER);
 
         screens.addScreen(signupView.getViewName(), signupView);
