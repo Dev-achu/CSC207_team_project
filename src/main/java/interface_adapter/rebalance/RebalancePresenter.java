@@ -14,6 +14,9 @@ import java.util.Map;
  * RebalanceViewModel.
  */
 public class RebalancePresenter implements RebalanceOutputBoundary {
+    /** Allows for rounding when deciding whether a drift is past the threshold. */
+    private static final double DRIFT_TOLERANCE = 1e-9;
+
     private final RebalanceViewModel rebalanceViewModel;
 
     public RebalancePresenter(RebalanceViewModel rebalanceViewModel) {
@@ -28,6 +31,8 @@ public class RebalancePresenter implements RebalanceOutputBoundary {
                 formatPercent(outputData.getDriftThreshold())));
         state.setAssetClassActionRows(formatAssetClassActions(outputData.getAssetClassActions()));
         state.setHoldingActionRows(formatHoldingActions(outputData.getHoldingActions()));
+        state.setAssetClassTrades(toTradeRows(outputData.getAssetClassActions()));
+        state.setHoldingTrades(toTradeRows(outputData.getHoldingActions()));
         publish(state);
     }
 
@@ -39,6 +44,8 @@ public class RebalancePresenter implements RebalanceOutputBoundary {
                 formatPercent(outputData.getDriftThreshold())));
         state.setAssetClassActionRows(new ArrayList<>());
         state.setHoldingActionRows(new ArrayList<>());
+        state.setAssetClassTrades(new ArrayList<>());
+        state.setHoldingTrades(new ArrayList<>());
         publish(state);
     }
 
@@ -55,16 +62,23 @@ public class RebalancePresenter implements RebalanceOutputBoundary {
         state.setTotalValue(formatMoney(outputData.getTotalValue()));
         state.setRebalancingNeeded(outputData.isRebalancingNeeded());
 
+        state.setDriftThreshold(formatPercent(outputData.getDriftThreshold()));
+
         List<String> driftRows = new ArrayList<>();
+        List<DriftTableRow> driftTable = new ArrayList<>();
         for (Map.Entry<String, Double> entry : outputData.getDrift().entrySet()) {
             String assetClass = entry.getKey();
+            String current = formatPercent(outputData.getCurrentWeights().get(assetClass));
+            String target = formatPercent(outputData.getTargetWeights().get(assetClass));
+            String drift = formatSignedPercent(entry.getValue());
             driftRows.add(String.format(Locale.CANADA, "%s: current %s, target %s, drift %s",
-                    assetClass,
-                    formatPercent(outputData.getCurrentWeights().get(assetClass)),
-                    formatPercent(outputData.getTargetWeights().get(assetClass)),
-                    formatSignedPercent(entry.getValue())));
+                    assetClass, current, target, drift));
+            boolean outside = Math.abs(entry.getValue()) > outputData.getDriftThreshold() + DRIFT_TOLERANCE;
+            driftTable.add(new DriftTableRow(assetClass, current, target, drift,
+                    driftStatus(entry.getValue(), outside), outside));
         }
         state.setDriftRows(driftRows);
+        state.setDriftTable(driftTable);
 
         if (outputData.getStalePriceTickers().isEmpty()) {
             state.setWarning("");
@@ -92,6 +106,24 @@ public class RebalancePresenter implements RebalanceOutputBoundary {
             rows.add(String.format(Locale.CANADA, "%s %s shares of %s (%s)",
                     action.getSide(), formatQuantity(action.getQuantity()), action.getTicker(),
                     formatMoney(action.getAmount())));
+        }
+        return rows;
+    }
+
+    /** Describes a drift in words, so the table never relies on colour alone. */
+    private static String driftStatus(double drift, boolean outsideThreshold) {
+        if (!outsideThreshold) {
+            return "Within range";
+        }
+        return drift > 0 ? "Over target" : "Under target";
+    }
+
+    private static List<TradeTableRow> toTradeRows(List<RebalanceActionSummary> actions) {
+        List<TradeTableRow> rows = new ArrayList<>();
+        for (RebalanceActionSummary action : actions) {
+            String shares = action.getTicker().isEmpty() ? "" : formatQuantity(action.getQuantity());
+            rows.add(new TradeTableRow(action.getSide(), action.getTicker(), action.getAssetClass(),
+                    shares, formatMoney(action.getAmount())));
         }
         return rows;
     }

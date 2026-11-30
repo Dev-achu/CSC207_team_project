@@ -9,6 +9,7 @@ import use_case.account.PasswordHasher;
 
 import javax.swing.AbstractButton;
 import javax.swing.JLabel;
+import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import java.awt.Component;
@@ -75,6 +76,22 @@ class AccountViewsTest {
 
         assertEquals("log in", onEdt(screens::getCurrentScreen));
         assertEquals("alice", text("loginUsername"));
+    }
+
+    @Test
+    void loggedInScreenHasStockLookupAndRebalanceTabsForTheSameUser() throws Exception {
+        click("toSignupButton");
+        type("signupUsername", "alice");
+        type("signupPassword", "secret123");
+        click("signupButton");
+
+        JTabbedPane tabs = onEdt(() -> (JTabbedPane) find("featureTabs"));
+        assertEquals("Stock Lookup", onEdt(() -> tabs.getTitleAt(0)));
+        assertEquals("Rebalance", onEdt(() -> tabs.getTitleAt(1)));
+        assertEquals("Signed in as alice", text("rebalanceUser"));
+
+        click("logoutButton");
+        assertEquals("Not signed in", text("rebalanceUser"));
     }
 
     @Test
