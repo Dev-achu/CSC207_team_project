@@ -1,5 +1,7 @@
 package view.dashboard;
 
+import view.common.AppStyle;
+
 import javax.swing.JPanel;
 import java.awt.Dimension;
 import java.awt.Graphics;
@@ -53,14 +55,14 @@ class AllocationBar extends JPanel {
         int y = (getHeight() - HEIGHT) / 2;
         RoundRectangle2D track = new RoundRectangle2D.Double(0, y, width, HEIGHT, HEIGHT, HEIGHT);
 
-        g2.setColor(DashboardStyle.CARD_BORDER);
+        g2.setColor(AppStyle.CARD_BORDER);
         g2.fill(track);
         g2.setClip(track);
 
         double x = 0;
         for (Map.Entry<String, Double> entry : percentages.entrySet()) {
             double segment = width * entry.getValue() / 100.0;
-            g2.setColor(DashboardStyle.colourFor(entry.getKey()));
+            g2.setColor(AppStyle.colourFor(entry.getKey()));
             g2.fillRect((int) Math.round(x), y, (int) Math.ceil(segment), HEIGHT);
             x += segment;
         }

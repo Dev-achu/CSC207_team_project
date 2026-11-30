@@ -19,6 +19,10 @@ public class PerformanceState {
     private boolean beatingInflation;
     private String summary = "";
     private List<String> chartRows = new ArrayList<>();
+    private List<String> chartDates = new ArrayList<>();
+    private List<Double> portfolioSeries = new ArrayList<>();
+    private List<Double> benchmarkSeries = new ArrayList<>();
+    private List<Double> inflationSeries = new ArrayList<>();
     private String error = "";
 
     public String getPortfolioName() {
@@ -131,5 +135,41 @@ public class PerformanceState {
 
     public void setError(String error) {
         this.error = error;
+    }
+
+    /** Returns the date of each chart point, e.g. "2026-01-05". */
+    public List<String> getChartDates() {
+        return chartDates;
+    }
+
+    public void setChartDates(List<String> chartDates) {
+        this.chartDates = chartDates;
+    }
+
+    /** Returns the portfolio's cumulative return at each chart point, in percent (e.g. 12.5). */
+    public List<Double> getPortfolioSeries() {
+        return portfolioSeries;
+    }
+
+    public void setPortfolioSeries(List<Double> portfolioSeries) {
+        this.portfolioSeries = portfolioSeries;
+    }
+
+    /** Returns the benchmark's cumulative return at each chart point, in percent. */
+    public List<Double> getBenchmarkSeries() {
+        return benchmarkSeries;
+    }
+
+    public void setBenchmarkSeries(List<Double> benchmarkSeries) {
+        this.benchmarkSeries = benchmarkSeries;
+    }
+
+    /** Returns cumulative CPI inflation at each chart point, in percent. */
+    public List<Double> getInflationSeries() {
+        return inflationSeries;
+    }
+
+    public void setInflationSeries(List<Double> inflationSeries) {
+        this.inflationSeries = inflationSeries;
     }
 }
