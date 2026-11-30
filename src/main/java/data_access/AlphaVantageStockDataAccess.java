@@ -11,6 +11,7 @@ import entity.StockMetrics;
 import entity.StockSnapshot;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.dashboard.PriceUnavailableException;
+import use_case.rebalance.RebalanceStockDataAccessInterface;
 import use_case.stock_lookup.StockDataException;
 import use_case.stock_lookup.StockLookupDataAccessInterface;
 
@@ -33,9 +34,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Fetches and caches Alpha Vantage market data for stock lookup and the portfolio dashboard. */
+/** Fetches and caches Alpha Vantage market data for stock lookup, the portfolio dashboard and the rebalancing planner. */
 public final class AlphaVantageStockDataAccess
-        implements StockLookupDataAccessInterface, DashboardStockDataAccessInterface {
+        implements StockLookupDataAccessInterface, DashboardStockDataAccessInterface,
+        RebalanceStockDataAccessInterface {
     private static final Duration CACHE_DURATION = Duration.ofHours(1);
     private static final String RATE_LIMIT = "Alpha Vantage's request limit was reached. Try again later.";
     private static final String INVALID_DATA = "Alpha Vantage returned an invalid response.";
