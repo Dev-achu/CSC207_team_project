@@ -43,3 +43,7 @@ users.json
 *.db
 *.sqlite
 *.sqlite3
+
+### UC2 saved portfolios ###
+portfolios.json
+portfolios.json.tmp

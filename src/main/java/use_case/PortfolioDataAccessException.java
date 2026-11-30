@@ -1,19 +1,13 @@
 package use_case;
 
 /**
- * Thrown when portfolios cannot be loaded or saved, for example because a
- * database is unavailable or contains invalid data.
- * It is unchecked so that {@link PortfolioRepository} methods stay simple,
- * and it lets interactors report a storage problem without depending on the
- * exception types of a specific database or storage library.
+ * Thrown by a {@link PortfolioRepository} when portfolios cannot be read or
+ * saved, for example because the save file is missing permissions or is
+ * corrupted. Interactors catch it and show the user an error instead of
+ * crashing.
  */
 public class PortfolioDataAccessException extends RuntimeException {
 
-    /**
-     * Creates the exception with a message describing what went wrong.
-     *
-     * @param message a description of the failure
-     */
     public PortfolioDataAccessException(String message) {
         super(message);
     }

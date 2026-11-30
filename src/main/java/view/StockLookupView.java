@@ -1,5 +1,7 @@
 package view;
 
+import interface_adapter.account.LoggedInState;
+import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.dashboard.AddTransactionController;
 import interface_adapter.dashboard.DashboardState;
 import interface_adapter.dashboard.DashboardViewModel;
@@ -24,11 +26,11 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.concurrent.ExecutionException;
 
-/** Stock lookup screen and entry point to recording a buy in the portfolio. */
+/** Displays stock lookup results and lets signed-in users record a buy in their portfolio. */
 public final class StockLookupView extends JPanel {
     private final StockLookupController lookupController;
     private final AddTransactionController transactionController;
-    private final String username;
+    private final LoggedInViewModel session;
     private final JTextField ticker = new JTextField(12);
     private final JButton search = new JButton("Look up");
     private final JButton add = new JButton("Add to portfolio");
@@ -41,15 +43,17 @@ public final class StockLookupView extends JPanel {
     private final StockPriceChart chart = new StockPriceChart();
 
     private StockLookupState currentResult;
+    private LoggedInState purchaseSession;
     private boolean busy;
 
+    /** Builds the screen and listens for lookup, portfolio, and login updates. */
     public StockLookupView(StockLookupController lookupController, StockLookupViewModel lookupModel,
                            AddTransactionController transactionController, DashboardViewModel dashboardModel,
-                           String username) {
+                           LoggedInViewModel session) {
         super(new BorderLayout(0, 12));
         this.lookupController = lookupController;
         this.transactionController = transactionController;
-        this.username = username;
+        this.session = session;
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         add(buildSearchPanel(), BorderLayout.NORTH);
         add(chart, BorderLayout.CENTER);
@@ -64,8 +68,19 @@ public final class StockLookupView extends JPanel {
         });
         dashboardModel.addPropertyChangeListener(event -> {
             DashboardState state = (DashboardState) event.getNewValue();
-            SwingUtilities.invokeLater(() -> showPortfolio(state));
+            LoggedInState owner = purchaseSession;
+            SwingUtilities.invokeLater(() -> {
+                // A background purchase can finish after its owner has signed out.
+                if (owner == session.getState()) {
+                    showPortfolio(state);
+                }
+            });
         });
+        session.addPropertyChangeListener(event -> SwingUtilities.invokeLater(() -> {
+            holdings.setText("");
+            portfolioStatus.setText(" ");
+            updateButtons();
+        }));
         showLookup(lookupModel.getState());
     }
 
@@ -140,8 +155,12 @@ public final class StockLookupView extends JPanel {
         holdings.setCaretPosition(0);
     }
 
-    /** Opens the buy form and submits the resulting trade through the dashboard controller. */
+    /** Opens the buy form and submits the trade for the current signed-in user. */
     private void addToPortfolio() {
+        LoggedInState owner = session.getState();
+        if (busy || !owner.isLoggedIn() || !currentResult.hasResult()) {
+            return;
+        }
         StockLookupState selected = currentResult;
         JTextField quantityField = new JTextField("1");
         JTextField priceField = new JTextField(Double.toString(selected.getPrice()));
@@ -160,6 +179,11 @@ public final class StockLookupView extends JPanel {
                 if (!Double.isFinite(quantity) || quantity <= 0 || !Double.isFinite(price) || price <= 0) {
                     throw new NumberFormatException("A positive, finite trade value is required.");
                 }
+                if (owner != session.getState() || !owner.isLoggedIn()) {
+                    return;
+                }
+                String username = owner.getUsername();
+                purchaseSession = owner;
                 runTask(() -> transactionController.execute(username, selected.getTicker(), "BUY",
                         quantity, price, date), portfolioStatus, "Recording purchase...");
                 return;
@@ -206,9 +230,10 @@ public final class StockLookupView extends JPanel {
         }.execute();
     }
 
+    /** Enables search when idle and enables buying when a signed-in user has a result. */
     private void updateButtons() {
         ticker.setEnabled(!busy);
         search.setEnabled(!busy);
-        add.setEnabled(!busy && currentResult.hasResult());
+        add.setEnabled(!busy && currentResult.hasResult() && session.getState().isLoggedIn());
     }
 }

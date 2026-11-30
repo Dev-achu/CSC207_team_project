@@ -28,11 +28,14 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
         state.setTotalValue(formatMoney(outputData.getTotalValue()));
 
         Map<String, String> allocation = new LinkedHashMap<>();
+        Map<String, Double> allocationPercentages = new LinkedHashMap<>();
         for (Map.Entry<String, Double> entry : outputData.getAllocation().entrySet()) {
             allocation.put(entry.getKey(),
                     String.format(Locale.CANADA, "%.1f%%", entry.getValue() * 100));
+            allocationPercentages.put(entry.getKey(), entry.getValue() * 100);
         }
         state.setAllocation(allocation);
+        state.setAllocationPercentages(allocationPercentages);
 
         List<String> rows = new ArrayList<>();
         for (HoldingSummary holding : outputData.getHoldings()) {
@@ -41,6 +44,14 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
                     formatMoney(holding.getPrice()), formatMoney(holding.getMarketValue())));
         }
         state.setHoldingRows(rows);
+
+        List<HoldingTableRow> table = new ArrayList<>();
+        for (HoldingSummary holding : outputData.getHoldings()) {
+            table.add(new HoldingTableRow(holding.getTicker(), holding.getAssetClass(),
+                    formatQuantity(holding.getQuantity()), formatMoney(holding.getPrice()),
+                    formatMoney(holding.getMarketValue())));
+        }
+        state.setHoldingTable(table);
 
         if (outputData.getStalePriceTickers().isEmpty()) {
             state.setWarning("");

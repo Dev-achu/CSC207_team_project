@@ -6,11 +6,11 @@ A portfolio tracking app for beginner and intermediate retail investors who hold
 
 | Member | GitHub | Lead use case | Supports |
 |--------|--------|---------------|----------|
-| Member A | @harounaiaydeh-dev| UC1: Account & Session | UC2 |
+| Haroun | @harounaiaydeh-dev| UC1: Account & Session | UC2 |
 | Ryan | @ryanssaleh | UC2: Portfolio Dashboard | UC1 |
 | Diego | @diegoAisa10 | UC3: Stock Lookup & Evaluator | UC4 |
 | Achu | @dev-Achu | UC4: Performance vs. Benchmark & Inflation | UC3 |
-| Member E | @seanb12345 | UC5: Rebalancing Planner | UC2 |
+| Sean | @seanb12345 | UC5: Rebalancing Planner | UC2 |
 
 Every member leads exactly one use case.
 
@@ -135,10 +135,12 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 
 1. Use Java 11 or newer and Maven. Copy `.env.example` to `.env` and set `ALPHAVANTAGE_API_KEY` to your Alpha Vantage key. You can also set the environment variable directly.
 2. Run `mvn compile exec:java "-Dexec.mainClass=app.StockLookupApp"`.
-3. Look up a stock such as `AAPL`. Select **Add to portfolio** to record a buy with your quantity, actual trade price, and date. The demo holds purchases in memory for the current session.
+3. Sign up or log in, then look up a stock such as `AAPL`. Select **Add to portfolio** to record a buy in your signed-in account's portfolio. Demo portfolios are held in memory until the app closes.
 4. Run `mvn test` to verify the use case and data access implementation with stubbed market responses.
 
-A new ticker can use three requests. The standard free key allows [25 requests per day](https://www.alphavantage.co/support/api-key/). Successful data is cached in memory for an hour, and the screen labels cached data when a refresh fails. Missing fundamentals appear as **Unavailable**.
+A new ticker can use up to three requests. Leave the app running between rehearsal and the demo if they are within an hour, keep the demo to a few tickers, and repeat those tickers to reuse the in-memory cache. The standard free key allows [25 requests per day](https://www.alphavantage.co/support/api-key/). Alpha Vantage also offers unlimited requests for verified educational projects. Keep the key in the environment or in the ignored `.env` file.
+
+The performance adapter can share cached daily closes with lookup. For longer ranges it fetches weekly closes because the [free daily endpoint returns the latest 100 trading sessions](https://www.alphavantage.co/documentation/#daily). An uncached benchmark or holding needs one history request in the usual case. Missing fundamentals still appear as **Unavailable**.
 
 ## Milestones
 

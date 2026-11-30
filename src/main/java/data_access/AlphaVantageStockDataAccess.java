@@ -14,6 +14,7 @@ import entity.StockSnapshot;
 import use_case.InflationDataGateway;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.dashboard.PriceUnavailableException;
+import use_case.performance.PerformanceStockDataAccessInterface;
 import use_case.rebalance.RebalanceStockDataAccessInterface;
 import use_case.stock_lookup.StockDataException;
 import use_case.stock_lookup.StockLookupDataAccessInterface;
@@ -40,8 +41,10 @@ import java.util.Map;
 /** Fetches and caches Alpha Vantage market data for stock lookup, the portfolio dashboard, performance and rebalancing. */
 public final class AlphaVantageStockDataAccess
         implements StockLookupDataAccessInterface, DashboardStockDataAccessInterface,
-        RebalanceStockDataAccessInterface, InflationDataGateway {
+        RebalanceStockDataAccessInterface, InflationDataGateway, PerformanceStockDataAccessInterface {
     private static final Duration CACHE_DURATION = Duration.ofHours(1);
+    private static final int COMPACT_DAILY_SESSIONS = 100;
+    private static final int DAILY_LOOKBACK_DAYS = 140;
     private static final String RATE_LIMIT = "Alpha Vantage's request limit was reached. Try again later.";
     private static final String INVALID_DATA = "Alpha Vantage returned an invalid response.";
     private static final String ACCESS_DENIED = "Alpha Vantage denied the request. Check your API key and plan.";
@@ -53,6 +56,8 @@ public final class AlphaVantageStockDataAccess
     private final Map<String, Cached<PricePoint>> quotes = new HashMap<>();
     private final Map<String, Cached<Result>> lookups = new HashMap<>();
     private Cached<List<PricePoint>> cpiSeries;
+    private final Map<String, Cached<List<PricePoint>>> dailyHistories = new HashMap<>();
+    private final Map<String, Cached<List<PricePoint>>> weeklyHistories = new HashMap<>();
 
     public AlphaVantageStockDataAccess(String apiKey) {
         this(apiKey, Clock.systemUTC(), new HttpResponseSource());
@@ -74,10 +79,7 @@ public final class AlphaVantageStockDataAccess
 
         try {
             PricePoint latest = fetchQuote(ticker);
-            JsonObject daily = child(request("TIME_SERIES_DAILY", ticker), "Time Series (Daily)");
-            if (daily.isEmpty()) {
-                throw new StockDataException("Price history is unavailable for " + ticker + ".");
-            }
+            List<PricePoint> daily = fetchHistory(ticker, false);
 
             // An empty overview lets the metric parser mark each missing value as unavailable.
             JsonObject overview = new JsonObject();
@@ -92,7 +94,11 @@ public final class AlphaVantageStockDataAccess
             }
             String name = field(overview, "Name");
             Security security = new Security(ticker, name.isBlank() ? ticker : name, AssetClass.STOCK);
-            List<PricePoint> history = parseHistory(daily, security);
+            // Use the company name for display while keeping the cached prices reusable.
+            List<PricePoint> history = new ArrayList<>();
+            for (PricePoint point : daily) {
+                history.add(new PricePoint(security, point.getDate(), point.getClose()));
+            }
             StockMetrics metrics = new StockMetrics(number(overview, "PERatio"),
                     number(overview, "52WeekLow"), number(overview, "52WeekHigh"));
             PricePoint quote = new PricePoint(security, latest.getDate(), latest.getClose());
