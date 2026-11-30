@@ -397,11 +397,11 @@ public class RebalanceView extends JPanel {
         c.anchor = GridBagConstraints.LAST_LINE_START;
         c.fill = GridBagConstraints.HORIZONTAL;
         for (int i = 0; i < targetFields.length; i++) {
-            JLabel label = addLabelledField(fields, c, i, CLASS_LABELS[i] + " (%)", targetFields[i], 1.0);
+            JLabel label = addLabelledField(fields, c, i, CLASS_LABELS[i] + " (%)", targetFields[i]);
             label.setIcon(new SwatchIcon(AppStyle.colourFor(CLASS_NAMES[i])));
             label.setIconTextGap(6);
         }
-        addLabelledField(fields, c, targetFields.length, "Drift threshold (%)", thresholdField, 1.0);
+        addLabelledField(fields, c, targetFields.length, "Drift threshold (%)", thresholdField);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         buttons.setOpaque(false);
         buttons.add(planButton);
@@ -609,12 +609,12 @@ public class RebalanceView extends JPanel {
     }
 
     private static JLabel addLabelledField(JPanel panel, GridBagConstraints c, int column,
-                                           String text, JComponent field, double weight) {
+                                           String text, JComponent field) {
         JLabel label = AppStyle.caption(text);
         label.setLabelFor(field);
         AppStyle.styleField(field);
         c.gridx = column;
-        c.weightx = weight;
+        c.weightx = 1.0;
         c.gridy = 0;
         c.insets = new Insets(0, 0, 4, 12);
         panel.add(label, c);
