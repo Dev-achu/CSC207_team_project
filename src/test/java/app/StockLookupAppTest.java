@@ -18,6 +18,7 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.JTextArea;
 import java.awt.Component;
 import java.awt.Container;
 import java.time.LocalDate;
@@ -121,6 +122,91 @@ class StockLookupAppTest {
     private <T extends Component> T find(Container parent, Class<T> type, Predicate<T> matches) {
         return Objects.requireNonNull(findOrNull(parent, type, matches),
                 "The lookup view is missing a matching " + type.getSimpleName());
+    }
+
+    /** Holds a buy in progress while switching accounts, then checks ownership and UI isolation. */
+    @Test
+    void purchaseFinishingAfterLogoutStaysWithItsOriginalOwner() throws Exception {
+        Security apple = new Security("AAPL", "Apple Inc.", AssetClass.STOCK);
+        PricePoint quote = new PricePoint(apple, LocalDate.of(2026, 1, 5), 190);
+        StockSnapshot snapshot = new StockSnapshot(quote, List.of(quote), new StockMetrics(null, null, null));
+        CountDownLatch purchaseStarted = new CountDownLatch(1);
+        CountDownLatch releasePurchase = new CountDownLatch(1);
+        CountDownLatch lookupFinished = new CountDownLatch(1);
+        CountDownLatch purchaseFinished = new CountDownLatch(1);
+        InMemoryPortfolioRepository portfolios = new InMemoryPortfolioRepository();
+        LoggedInViewModel session = new LoggedInViewModel();
+        DashboardStockDataAccessInterface dashboard = new DashboardStockDataAccessInterface() {
+            @Override
+            public Security findSecurity(String ticker) {
+                purchaseStarted.countDown();
+                try {
+                    if (!releasePurchase.await(5, TimeUnit.SECONDS)) {
+                        throw new AssertionError("Purchase was not released.");
+                    }
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(failure);
+                }
+                return apple;
+            }
+
+            @Override
+            public double getCurrentPrice(String ticker) {
+                return quote.getClose();
+            }
+        };
+        AtomicReference<StockLookupView> screen = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            session.getState().setUsername("alice");
+            StockLookupView view = StockLookupApp.createView(
+                    ticker -> new StockLookupDataAccessInterface.Result(snapshot, ""), dashboard, portfolios, session);
+            screen.set(view);
+            JButton add = find(view, JButton.class, button -> "lookupAddButton".equals(button.getName()));
+            add.addPropertyChangeListener("enabled", event -> {
+                if (Boolean.TRUE.equals(event.getNewValue())) {
+                    lookupFinished.countDown();
+                }
+            });
+            find(view, JTextField.class, field -> "lookupTicker".equals(field.getName())).setText("AAPL");
+            find(view, JButton.class, button -> "lookupSearchButton".equals(button.getName())).doClick();
+        });
+        assertTrue(lookupFinished.await(5, TimeUnit.SECONDS));
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                StockLookupView view = screen.get();
+                find(view, JButton.class, button -> "lookupAddButton".equals(button.getName())).doClick();
+                find(view, JButton.class, button -> "lookupRecordPurchase".equals(button.getName())).doClick();
+            });
+            assertTrue(purchaseStarted.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {
+                JButton search = find(screen.get(), JButton.class,
+                        button -> "lookupSearchButton".equals(button.getName()));
+                assertFalse(search.isEnabled());
+                search.addPropertyChangeListener("enabled", event -> {
+                    if (Boolean.TRUE.equals(event.getNewValue())) {
+                        purchaseFinished.countDown();
+                    }
+                });
+                session.setState(new LoggedInState());
+                session.firePropertyChanged();
+                LoggedInState bob = new LoggedInState();
+                bob.setUsername("bob");
+                session.setState(bob);
+                session.firePropertyChanged();
+            });
+        } finally {
+            releasePurchase.countDown();
+        }
+        assertTrue(purchaseFinished.await(5, TimeUnit.SECONDS));
+        assertEquals(1, portfolios.findByOwner("alice").getTransactions().size());
+        assertNull(portfolios.findByOwner("bob"));
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(" ", find(screen.get(), JLabel.class,
+                    label -> "lookupPortfolioStatus".equals(label.getName())).getText());
+            assertEquals("", find(screen.get(), JTextArea.class,
+                    area -> "lookupHoldings".equals(area.getName())).getText());
+        });
     }
 
     private <T extends Component> T findOrNull(Container parent, Class<T> type, Predicate<T> matches) {

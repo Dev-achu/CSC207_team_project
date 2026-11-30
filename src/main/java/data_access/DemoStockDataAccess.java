@@ -108,7 +108,7 @@ public class DemoStockDataAccess implements StockLookupDataAccessInterface,
         }
         String fundamentalsWarning = peRatios.containsKey(normalized) ? "" : "Fundamentals are unavailable.";
         StockMetrics metrics = new StockMetrics(peRatios.get(normalized), low, high);
-        return new Result(new StockSnapshot(quote, history, metrics), "", fundamentalsWarning);
+        return new Result(new StockSnapshot(quote, history, metrics), "", fundamentalsWarning, true);
     }
 
     @Override

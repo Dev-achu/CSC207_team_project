@@ -1,5 +1,7 @@
 package view;
 
+import view.common.AppStyle;
+
 import javax.swing.JPanel;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -18,7 +20,7 @@ final class StockPriceChart extends JPanel {
 
     StockPriceChart() {
         setPreferredSize(new Dimension(660, 260));
-        setBackground(Color.WHITE);
+        setBackground(AppStyle.CARD);
         getAccessibleContext().setAccessibleName("Daily closing price chart");
     }
 
@@ -30,17 +32,25 @@ final class StockPriceChart extends JPanel {
         repaint();
     }
 
-    /** Scales the chart to the price range and adds padding when the prices are flat. */
+    /** Shows an empty state or scales the plot to the closing prices, with padding for flat series. */
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
-        if (closes.isEmpty() || getWidth() < 160 || getHeight() < 110) {
+        if (getWidth() < 160 || getHeight() < 110) {
             return;
         }
 
         Graphics2D chart = (Graphics2D) graphics.create();
         try {
             chart.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            chart.setFont(AppStyle.SMALL);
+            if (closes.isEmpty()) {
+                chart.setColor(AppStyle.MUTED);
+                String message = "No price history to display";
+                int left = (getWidth() - chart.getFontMetrics().stringWidth(message)) / 2;
+                chart.drawString(message, left, getHeight() / 2);
+                return;
+            }
             double low = Collections.min(closes);
             double high = Collections.max(closes);
             if (high == low) {

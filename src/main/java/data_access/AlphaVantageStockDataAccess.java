@@ -112,6 +112,10 @@ public final class AlphaVantageStockDataAccess
             }
             StockMetrics metrics = new StockMetrics(number(overview, "PERatio"),
                     number(overview, "52WeekLow"), number(overview, "52WeekHigh"));
+            if (fundamentalsWarning.isEmpty() && metrics.getPriceToEarnings().isEmpty()
+                    && metrics.getWeek52Low().isEmpty() && metrics.getWeek52High().isEmpty()) {
+                fundamentalsWarning = FUNDAMENTALS_UNAVAILABLE;
+            }
             PricePoint quote = new PricePoint(security, latest.getDate(), latest.getClose());
             StockSnapshot snapshot = new StockSnapshot(quote, history, metrics);
             Result result = new Result(snapshot, "", fundamentalsWarning);
@@ -178,7 +182,7 @@ public final class AlphaVantageStockDataAccess
         return history.isEmpty() ? null : new Benchmark(name, ticker, history);
     }
 
-    /** Returns closes within the requested dates, or an empty list if history is unavailable. */
+    /** Returns in-range closes, reusing cached history when a refresh fails. */
     @Override
     public synchronized List<PricePoint> getPriceHistory(String ticker, LocalDate startDate, LocalDate endDate) {
         if (ticker == null || ticker.isBlank() || startDate == null || endDate == null
@@ -189,24 +193,38 @@ public final class AlphaVantageStockDataAccess
         if ("XIU".equals(symbol) || "XIU.TO".equals(symbol)) {
             symbol = "XIU.TRT";
         }
-        try {
-            // A compact series covers about 20 weeks. Use weekly data directly for older ranges.
-            boolean weekly = startDate.isBefore(LocalDate.now(clock).minusDays(DAILY_LOOKBACK_DAYS));
-            List<PricePoint> history = fetchHistory(symbol, weekly);
-            if (!weekly && history.size() >= COMPACT_DAILY_SESSIONS
-                    && startDate.isBefore(history.get(0).getDate())) {
-                history = fetchHistory(symbol, true);
+        // A compact series covers about 20 weeks. Use weekly data directly for older ranges.
+        boolean weekly = startDate.isBefore(LocalDate.now(clock).minusDays(DAILY_LOOKBACK_DAYS));
+        List<PricePoint> history = historyForPerformance(symbol, weekly);
+        if (!weekly && history.size() >= COMPACT_DAILY_SESSIONS
+                && startDate.isBefore(history.get(0).getDate()) && !Thread.currentThread().isInterrupted()) {
+            List<PricePoint> weeklyPoints = inRange(historyForPerformance(symbol, true), startDate, endDate);
+            if (!weeklyPoints.isEmpty()) {
+                return weeklyPoints;
             }
-            List<PricePoint> inRange = new ArrayList<>();
-            for (PricePoint point : history) {
-                if (!point.getDate().isBefore(startDate) && !point.getDate().isAfter(endDate)) {
-                    inRange.add(point);
-                }
-            }
-            return List.copyOf(inRange);
-        } catch (StockDataException failure) {
-            return List.of();
         }
+        return inRange(history, startDate, endDate);
+    }
+
+    /** Falls back to the last successful series for the requested interval. */
+    private List<PricePoint> historyForPerformance(String symbol, boolean weekly) {
+        try {
+            return fetchHistory(symbol, weekly);
+        } catch (StockDataException failure) {
+            Cached<List<PricePoint>> previous = (weekly ? weeklyHistories : dailyHistories).get(symbol);
+            return previous == null ? List.of() : previous.value;
+        }
+    }
+
+    /** Keeps closes on or between the two requested dates. */
+    private List<PricePoint> inRange(List<PricePoint> history, LocalDate startDate, LocalDate endDate) {
+        List<PricePoint> points = new ArrayList<>();
+        for (PricePoint point : history) {
+            if (!point.getDate().isBefore(startDate) && !point.getDate().isAfter(endDate)) {
+                points.add(point);
+            }
+        }
+        return List.copyOf(points);
     }
 
     /** Reuses cached closes or fetches and stores the full daily or weekly response for this ticker. */

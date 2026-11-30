@@ -9,6 +9,7 @@ import data_access.DemoInflationDataGateway;
 import data_access.DemoStockDataAccess;
 import data_access.FallbackStockDataAccess;
 import data_access.account.Pbkdf2PasswordHasher;
+import entity.Transaction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import view.account.AccountViewManager;
@@ -26,6 +27,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -104,6 +106,36 @@ class AppIntegrationTest {
         assertTrue(lookupFinished.await(5, TimeUnit.SECONDS));
         assertEquals("GLD - SPDR Gold Shares", text(screens, "lookupSecurity"));
         assertTrue(text(screens, "lookupQuote").startsWith("Latest close: 240.00"));
+        assertTrue(text(screens, "lookupStatus").contains("simulated demo prices"));
+        click(screens, "lookupAddButton");
+        type(screens, "lookupPurchaseShares", "NaN");
+        click(screens, "lookupRecordPurchase");
+        assertEquals("Enter a positive number of shares.", text(screens, "lookupPortfolioStatus"));
+        type(screens, "lookupPurchaseShares", "2");
+        type(screens, "lookupPurchasePrice", "-1");
+        click(screens, "lookupRecordPurchase");
+        assertEquals("Enter a positive price per share.", text(screens, "lookupPortfolioStatus"));
+        assertEquals(2, portfolios.findByOwner("alice").getTransactions().size());
+        type(screens, "lookupPurchasePrice", "200");
+        type(screens, "lookupPurchaseDate", YEAR_AGO.toString());
+        CountDownLatch purchaseFinished = new CountDownLatch(1);
+        onEdt(() -> {
+            JButton add = (JButton) find(screens, "lookupAddButton");
+            add.addPropertyChangeListener("enabled", event -> {
+                if (Boolean.TRUE.equals(event.getNewValue())) {
+                    purchaseFinished.countDown();
+                }
+            });
+            ((JButton) find(screens, "lookupRecordPurchase")).doClick();
+            return null;
+        });
+        assertTrue(purchaseFinished.await(5, TimeUnit.SECONDS));
+        Transaction purchase = portfolios.findByOwner("alice").getTransactions().get(2);
+        assertEquals("GLD", purchase.getSecurity().getTicker());
+        assertEquals(2.0, purchase.getQuantity());
+        assertEquals(200.0, purchase.getPrice());
+        assertEquals(YEAR_AGO, purchase.getDate());
+        assertEquals("$6,080.00", text(screens, "dashboardTotal"));
 
         // 4. UC4: Switch to Performance tab and compare against S&P 500 and SQLite BLS CPI.
         onEdt(() -> {
@@ -115,7 +147,10 @@ class AppIntegrationTest {
             return null;
         });
         assertEquals("S&P 500", text(screens, "performanceBenchmarkTitle"));
-        assertTrue(text(screens, "performancePortfolioReturn").endsWith("%"));
+        double startValue = 20 * demoStock.priceOn("AAPL", YEAR_AGO) + 25 * demoStock.priceOn("BND", YEAR_AGO)
+                + 2 * demoStock.priceOn("GLD", YEAR_AGO);
+        assertEquals(String.format(Locale.CANADA, "%.2f%%", (6080 / startValue - 1) * 100),
+                text(screens, "performancePortfolioReturn"));
         assertTrue(text(screens, "performanceInflation").endsWith("%"));
         assertTrue(text(screens, "performanceSummary").contains("My Portfolio returned"));
 
@@ -130,7 +165,7 @@ class AppIntegrationTest {
             ((AbstractButton) find(screens, "rebalancePlanButton")).doClick();
             return null;
         });
-        assertEquals("$5,600.00", text(screens, "rebalanceTotalValue"));
+        assertEquals("$6,080.00", text(screens, "rebalanceTotalValue"));
         assertEquals("Rebalancing needed", text(screens, "rebalanceVerdict"));
         JTable classTrades = onEdt(() -> (JTable) find(screens, "rebalanceClassTradeTable"));
         assertTrue(onEdt(classTrades::getRowCount) >= 2);
@@ -139,6 +174,12 @@ class AppIntegrationTest {
         //    to verify that account and portfolio data survive across application restarts.
         click(screens, "logoutButton");
         assertEquals("log in", onEdt(screens::getCurrentScreen));
+        click(screens, "toSignupButton");
+        type(screens, "signupUsername", "bob");
+        type(screens, "signupPassword", "secret123");
+        click(screens, "signupButton");
+        assertEquals("$0.00", text(screens, "dashboardTotal"));
+        assertEquals(" ", text(screens, "lookupPortfolioStatus"));
 
         AccountViewManager restartedScreens = onEdt(() -> AccountApp.createScreens(
                 new DatabaseUserRepository(database), new Pbkdf2PasswordHasher(),
@@ -150,8 +191,8 @@ class AppIntegrationTest {
         click(restartedScreens, "loginButton");
 
         assertEquals("logged in", onEdt(restartedScreens::getCurrentScreen));
-        assertEquals("$5,600.00", text(restartedScreens, "dashboardTotal"));
-        assertEquals("2 holdings", text(restartedScreens, "dashboardHoldingsCount"));
+        assertEquals("$6,080.00", text(restartedScreens, "dashboardTotal"));
+        assertEquals("3 holdings", text(restartedScreens, "dashboardHoldingsCount"));
     }
 
     private static void addTransaction(Container root, String ticker, String type,

@@ -56,13 +56,6 @@ public final class StockLookupView extends JPanel {
     private LoggedInState purchaseSession;
     private boolean busy;
 
-    /** Builds the screen and listens for lookup, portfolio, and login updates. */
-    public StockLookupView(StockLookupController lookupController, StockLookupViewModel lookupModel,
-                           AddTransactionController transactionController, DashboardViewModel dashboardModel,
-                           LoggedInViewModel session) {
-        this(lookupController, lookupModel, transactionController, dashboardModel, session, () -> { });
-    }
-
     /** Builds the screen and runs a callback whenever a purchase is recorded. */
     public StockLookupView(StockLookupController lookupController, StockLookupViewModel lookupModel,
                            AddTransactionController transactionController, DashboardViewModel dashboardModel,
