@@ -7,6 +7,9 @@ import interface_adapter.dashboard.DashboardState;
 import interface_adapter.dashboard.DashboardViewModel;
 import interface_adapter.dashboard.HoldingTableRow;
 import interface_adapter.dashboard.LoadDashboardController;
+import view.common.AppStyle;
+import view.common.CardPanel;
+import view.common.StyledButton;
 
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
@@ -118,7 +121,7 @@ public class DashboardView extends JPanel {
         this.dashboardViewModel = dashboardViewModel;
         this.loggedInViewModel = loggedInViewModel;
 
-        setBackground(DashboardStyle.PAGE);
+        setBackground(AppStyle.PAGE);
         setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
         nameComponents();
 
@@ -220,7 +223,7 @@ public class DashboardView extends JPanel {
         if (!state.getError().isEmpty()) {
             showError(state.getError());
         } else if (!state.getWarning().isEmpty()) {
-            showBanner(state.getWarning(), DashboardStyle.WARNING_TEXT, DashboardStyle.WARNING_BACKGROUND);
+            showBanner(state.getWarning(), AppStyle.WARNING_TEXT, AppStyle.WARNING_BACKGROUND);
         } else {
             hideBanner();
         }
@@ -246,7 +249,7 @@ public class DashboardView extends JPanel {
         }
         for (Map.Entry<String, String> entry : text.entrySet()) {
             allocationLegend.add(legendItem(entry.getKey() + " " + entry.getValue(),
-                    DashboardStyle.colourFor(entry.getKey())));
+                    AppStyle.colourFor(entry.getKey())));
         }
         allocationLegend.revalidate();
         allocationLegend.repaint();
@@ -282,7 +285,7 @@ public class DashboardView extends JPanel {
     }
 
     private void showError(String message) {
-        showBanner(message, DashboardStyle.ERROR_TEXT, DashboardStyle.ERROR_BACKGROUND);
+        showBanner(message, AppStyle.ERROR_TEXT, AppStyle.ERROR_BACKGROUND);
     }
 
     private void showBanner(String message, Color text, Color background) {
@@ -309,10 +312,10 @@ public class DashboardView extends JPanel {
 
     private JPanel buildHeader() {
         JLabel title = new JLabel("Portfolio Dashboard");
-        title.setFont(DashboardStyle.TITLE);
-        title.setForeground(DashboardStyle.TEXT);
-        userLabel.setFont(DashboardStyle.BASE);
-        userLabel.setForeground(DashboardStyle.MUTED);
+        title.setFont(AppStyle.TITLE);
+        title.setForeground(AppStyle.TEXT);
+        userLabel.setFont(AppStyle.BASE);
+        userLabel.setForeground(AppStyle.MUTED);
 
         JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2));
         titles.setOpaque(false);
@@ -331,16 +334,16 @@ public class DashboardView extends JPanel {
 
     private JPanel buildSummaryCards() {
         CardPanel totalCard = new CardPanel(new GridLayout(3, 1, 0, 4));
-        totalCard.add(DashboardStyle.caption("TOTAL VALUE"));
-        totalLabel.setFont(DashboardStyle.BIG_NUMBER);
-        totalLabel.setForeground(DashboardStyle.TEXT);
+        totalCard.add(AppStyle.caption("TOTAL VALUE"));
+        totalLabel.setFont(AppStyle.BIG_NUMBER);
+        totalLabel.setForeground(AppStyle.TEXT);
         totalCard.add(totalLabel);
-        holdingsCountLabel.setFont(DashboardStyle.SMALL);
-        holdingsCountLabel.setForeground(DashboardStyle.MUTED);
+        holdingsCountLabel.setFont(AppStyle.SMALL);
+        holdingsCountLabel.setForeground(AppStyle.MUTED);
         totalCard.add(holdingsCountLabel);
 
         CardPanel allocationCard = new CardPanel(new BorderLayout(0, 10));
-        allocationCard.add(DashboardStyle.caption("ALLOCATION BY ASSET CLASS"), BorderLayout.NORTH);
+        allocationCard.add(AppStyle.caption("ALLOCATION BY ASSET CLASS"), BorderLayout.NORTH);
         allocationCard.add(allocationBar, BorderLayout.CENTER);
         allocationLegend.setOpaque(false);
         allocationCard.add(allocationLegend, BorderLayout.SOUTH);
@@ -363,8 +366,8 @@ public class DashboardView extends JPanel {
     private JPanel buildForm() {
         CardPanel card = new CardPanel(new BorderLayout(0, 12));
         JLabel title = new JLabel("Add a transaction");
-        title.setFont(DashboardStyle.CARD_TITLE);
-        title.setForeground(DashboardStyle.TEXT);
+        title.setFont(AppStyle.CARD_TITLE);
+        title.setForeground(AppStyle.TEXT);
         card.add(title, BorderLayout.NORTH);
 
         JPanel fields = new JPanel(new GridBagLayout());
@@ -385,7 +388,7 @@ public class DashboardView extends JPanel {
         fields.add(addButton, c);
         card.add(fields, BorderLayout.CENTER);
 
-        messageLabel.setFont(DashboardStyle.BASE);
+        messageLabel.setFont(AppStyle.BASE);
         messageLabel.setOpaque(true);
         messageLabel.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
         messageLabel.setVisible(false);
@@ -396,15 +399,15 @@ public class DashboardView extends JPanel {
     private JPanel buildHoldings() {
         CardPanel card = new CardPanel(new BorderLayout(0, 12));
         JLabel title = new JLabel("Holdings");
-        title.setFont(DashboardStyle.CARD_TITLE);
-        title.setForeground(DashboardStyle.TEXT);
+        title.setFont(AppStyle.CARD_TITLE);
+        title.setForeground(AppStyle.TEXT);
         title.setLabelFor(holdingsTable);
         card.add(title, BorderLayout.NORTH);
 
-        holdingsTable.setFont(DashboardStyle.BASE);
+        holdingsTable.setFont(AppStyle.BASE);
         holdingsTable.setRowHeight(30);
         holdingsTable.setShowVerticalLines(false);
-        holdingsTable.setGridColor(DashboardStyle.CARD_BORDER);
+        holdingsTable.setGridColor(AppStyle.CARD_BORDER);
         holdingsTable.setIntercellSpacing(new Dimension(0, 1));
         holdingsTable.setFillsViewportHeight(true);
         holdingsTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -415,11 +418,11 @@ public class DashboardView extends JPanel {
 
         JScrollPane scroll = new JScrollPane(holdingsTable);
         scroll.setColumnHeaderView(holdingsTable.getTableHeader());
-        scroll.setBorder(BorderFactory.createLineBorder(DashboardStyle.CARD_BORDER));
+        scroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
         scroll.getViewport().setBackground(Color.WHITE);
 
-        emptyHoldingsLabel.setFont(DashboardStyle.BASE);
-        emptyHoldingsLabel.setForeground(DashboardStyle.MUTED);
+        emptyHoldingsLabel.setFont(AppStyle.BASE);
+        emptyHoldingsLabel.setForeground(AppStyle.MUTED);
         holdingsArea.setOpaque(false);
         holdingsArea.add(scroll, TABLE_CARD);
         holdingsArea.add(emptyHoldingsLabel, EMPTY_CARD);
@@ -430,13 +433,13 @@ public class DashboardView extends JPanel {
 
     private static void styleHeader(JTableHeader header) {
         DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
-        renderer.setFont(DashboardStyle.SMALL_BOLD);
+        renderer.setFont(AppStyle.SMALL_BOLD);
         header.setDefaultRenderer((table, value, selected, focused, row, column) -> {
             JLabel label = (JLabel) renderer.getTableCellRendererComponent(
                     table, value, false, false, row, column);
-            label.setFont(DashboardStyle.SMALL_BOLD);
-            label.setForeground(DashboardStyle.MUTED);
-            label.setBackground(DashboardStyle.TABLE_HEADER);
+            label.setFont(AppStyle.SMALL_BOLD);
+            label.setForeground(AppStyle.MUTED);
+            label.setBackground(AppStyle.TABLE_HEADER);
             label.setOpaque(true);
             label.setHorizontalAlignment(column >= 2 ? SwingConstants.RIGHT : SwingConstants.LEFT);
             label.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
@@ -447,9 +450,9 @@ public class DashboardView extends JPanel {
 
     private static void addLabelledField(JPanel panel, GridBagConstraints c, int column,
                                          String text, JComponent field, double weight) {
-        JLabel label = DashboardStyle.caption(text);
+        JLabel label = AppStyle.caption(text);
         label.setLabelFor(field);
-        DashboardStyle.styleField(field);
+        AppStyle.styleField(field);
         c.gridx = column;
         c.weightx = weight;
         c.gridy = 0;
@@ -462,8 +465,8 @@ public class DashboardView extends JPanel {
 
     private static JLabel legendItem(String text, Color colour) {
         JLabel label = new JLabel(text);
-        label.setFont(DashboardStyle.BASE);
-        label.setForeground(DashboardStyle.TEXT);
+        label.setFont(AppStyle.BASE);
+        label.setForeground(AppStyle.TEXT);
         if (colour != null) {
             label.setIcon(new SwatchIcon(colour));
             label.setIconTextGap(6);
@@ -505,13 +508,13 @@ public class DashboardView extends JPanel {
             JLabel cell = (JLabel) super.getTableCellRendererComponent(
                     table, value, selected, false, row, column);
             cell.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
-            cell.setFont(column == 0 ? DashboardStyle.BASE.deriveFont(Font.BOLD) : DashboardStyle.BASE);
+            cell.setFont(column == 0 ? AppStyle.BASE.deriveFont(Font.BOLD) : AppStyle.BASE);
             cell.setHorizontalAlignment(column >= 2 ? SwingConstants.RIGHT : SwingConstants.LEFT);
-            cell.setIcon(column == 1 ? new SwatchIcon(DashboardStyle.colourFor(String.valueOf(value))) : null);
+            cell.setIcon(column == 1 ? new SwatchIcon(AppStyle.colourFor(String.valueOf(value))) : null);
             cell.setIconTextGap(8);
             if (!selected) {
-                cell.setBackground(row % 2 == 0 ? Color.WHITE : DashboardStyle.TABLE_STRIPE);
-                cell.setForeground(DashboardStyle.TEXT);
+                cell.setBackground(row % 2 == 0 ? Color.WHITE : AppStyle.TABLE_STRIPE);
+                cell.setForeground(AppStyle.TEXT);
             }
             return cell;
         }
