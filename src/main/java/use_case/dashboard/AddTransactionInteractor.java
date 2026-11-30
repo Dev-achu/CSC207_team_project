@@ -4,6 +4,7 @@ import entity.Portfolio;
 import entity.Security;
 import entity.Transaction;
 import entity.TransactionType;
+import use_case.PortfolioDataAccessException;
 import use_case.PortfolioRepository;
 
 import java.util.UUID;
@@ -55,7 +56,13 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
         }
 
         // 3. Load the user's portfolio, or start a new one.
-        Portfolio portfolio = portfolioRepository.findByOwner(inputData.getUsername());
+        Portfolio portfolio;
+        try {
+            portfolio = portfolioRepository.findByOwner(inputData.getUsername());
+        } catch (PortfolioDataAccessException e) {
+            presenter.prepareFailView("Could not load your portfolio. Please try again.");
+            return;
+        }
         if (portfolio == null) {
             portfolio = new Portfolio(UUID.randomUUID().toString(), inputData.getUsername(), "My Portfolio");
         }
@@ -72,7 +79,12 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
         Transaction transaction = new Transaction(UUID.randomUUID().toString(), security,
                 inputData.getType(), inputData.getQuantity(), inputData.getPrice(), inputData.getDate());
         portfolio.addTransaction(transaction);
-        portfolioRepository.save(portfolio);
+        try {
+            portfolioRepository.save(portfolio);
+        } catch (PortfolioDataAccessException e) {
+            presenter.prepareFailView("Could not save this transaction. Please try again.");
+            return;
+        }
 
         // 6. Price every holding and send the updated dashboard to the presenter.
         presenter.prepareSuccessView(DashboardSummaryBuilder.build(portfolio, stockDataAccess));

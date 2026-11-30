@@ -1,7 +1,7 @@
 package app;
 
 import data_access.DemoStockDataAccess;
-import data_access.InMemoryPortfolioRepository;
+import data_access.FilePortfolioRepository;
 import interface_adapter.account.LoggedInState;
 import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.dashboard.AddTransactionController;
@@ -18,6 +18,7 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import java.awt.Dimension;
+import java.nio.file.Path;
 
 /**
  * Wires up the Portfolio Dashboard (UC2) screen.
@@ -25,10 +26,12 @@ import java.awt.Dimension;
  * <p>{@link #createView} is what the combined app should call: it takes the
  * shared portfolio repository, a price source and the shared logged-in state.
  * {@link #main} runs the screen on its own with demo prices and a demo user,
- * so it can be tried without logging in or using any API requests.</p>
+ * so it can be tried without logging in or using any API requests. Portfolios
+ * are saved to {@code portfolios.json}, so they are still there next time.</p>
  */
 public final class DashboardApp {
     private static final String DEMO_USER = "demo";
+    private static final Path PORTFOLIOS_FILE = Path.of("portfolios.json");
 
     private DashboardApp() {
     }
@@ -38,7 +41,7 @@ public final class DashboardApp {
         UIManager.put("swing.boldMetal", Boolean.FALSE);
         SwingUtilities.invokeLater(() -> {
             LoggedInViewModel session = new LoggedInViewModel();
-            DashboardView view = createView(new InMemoryPortfolioRepository(),
+            DashboardView view = createView(new FilePortfolioRepository(PORTFOLIOS_FILE),
                     new DemoStockDataAccess(), session);
 
             LoggedInState demoUser = new LoggedInState();

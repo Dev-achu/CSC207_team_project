@@ -1,6 +1,7 @@
 package use_case.dashboard;
 
 import entity.Portfolio;
+import use_case.PortfolioDataAccessException;
 import use_case.PortfolioRepository;
 
 /**
@@ -36,8 +37,14 @@ public class LoadDashboardInteractor implements LoadDashboardInputBoundary {
             return;
         }
 
-        // 2. A user without a portfolio yet gets an empty dashboard.
-        Portfolio portfolio = portfolioRepository.findByOwner(username);
+        // 2. Load the portfolio; a user without one yet gets an empty dashboard.
+        Portfolio portfolio;
+        try {
+            portfolio = portfolioRepository.findByOwner(username);
+        } catch (PortfolioDataAccessException e) {
+            presenter.prepareFailView("Could not load your portfolio. Please try again.");
+            return;
+        }
         if (portfolio == null || portfolio.getHoldings().isEmpty()) {
             presenter.prepareSuccessView(DashboardSummaryBuilder.empty());
             return;
