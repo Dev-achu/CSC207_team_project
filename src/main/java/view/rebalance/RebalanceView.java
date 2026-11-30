@@ -88,7 +88,6 @@ public class RebalanceView extends JPanel {
     private static final String LOGGED_OUT = "Log in to plan a rebalance of your portfolio.";
 
     private final RebalanceController controller;
-    private final RebalanceViewModel viewModel;
     private final LoggedInViewModel loggedInViewModel;
     private final SessionTask marketTask;
 
@@ -139,7 +138,6 @@ public class RebalanceView extends JPanel {
                          LoggedInViewModel loggedInViewModel) {
         super(new BorderLayout());
         this.controller = controller;
-        this.viewModel = viewModel;
         this.loggedInViewModel = loggedInViewModel;
         marketTask = new SessionTask(loggedInViewModel);
 
@@ -202,10 +200,6 @@ public class RebalanceView extends JPanel {
     /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
     public void enableBackgroundMarketData() {
         marketTask.enableBackground();
-    }
-
-    public String getViewName() {
-        return viewModel.getViewName();
     }
 
     // ---- actions ----

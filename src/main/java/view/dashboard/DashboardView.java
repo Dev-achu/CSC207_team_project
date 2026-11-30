@@ -71,7 +71,6 @@ public class DashboardView extends JPanel {
 
     private final AddTransactionController addTransactionController;
     private final LoadDashboardController loadDashboardController;
-    private final DashboardViewModel dashboardViewModel;
     private final LoggedInViewModel loggedInViewModel;
     private final SessionTask marketTask;
 
@@ -121,7 +120,6 @@ public class DashboardView extends JPanel {
         super(new BorderLayout());
         this.addTransactionController = addTransactionController;
         this.loadDashboardController = loadDashboardController;
-        this.dashboardViewModel = dashboardViewModel;
         this.loggedInViewModel = loggedInViewModel;
         marketTask = new SessionTask(loggedInViewModel);
 
@@ -163,10 +161,6 @@ public class DashboardView extends JPanel {
     /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
     public void enableBackgroundMarketData() {
         marketTask.enableBackground();
-    }
-
-    public String getViewName() {
-        return dashboardViewModel.getViewName();
     }
 
     /** Reloads the signed-in user's portfolio dashboard from the shared repository. */
@@ -211,9 +205,13 @@ public class DashboardView extends JPanel {
             showError("Date must look like 2026-11-29 (year-month-day).");
             return;
         }
-        waitingForAdd = true;
         String ticker = tickerField.getText();
         String type = (String) typeBox.getSelectedItem();
+        if (type == null) {
+            showError("Select a transaction type.");
+            return;
+        }
+        waitingForAdd = true;
         runMarketTask(() -> addTransactionController.execute(username, ticker, type, quantity, price, date));
     }
 

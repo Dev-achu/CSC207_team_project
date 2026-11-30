@@ -47,8 +47,7 @@ public final class SessionTask {
             operation.run();
             return;
         }
-        LoggedInState startedBy = session.getState();
-        owner = startedBy;
+        owner = session.getState();
         busy.accept(true);
         new SwingWorker<Void, Void>() {
             @Override

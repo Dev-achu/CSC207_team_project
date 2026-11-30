@@ -89,7 +89,7 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
         Map<String, List<PricePoint>> securityPrices = loadSecurityPriceHistories(
                 portfolio, startDate, endDate);
         if (stockDataAccess.requiresCoverageCheck()) {
-            if (!coversTradingRange(benchmark.getSeries(), startDate, endDate)) {
+            if (hasIncompleteTradingRange(benchmark.getSeries(), startDate, endDate)) {
                 presenter.prepareFailView("Market history only partially covers the requested benchmark period.");
                 return;
             }
@@ -103,7 +103,7 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
             }
             for (Map.Entry<String, LocalDate> trade : firstTradeDates.entrySet()) {
                 LocalDate firstRequiredDay = trade.getValue().isAfter(startDate) ? trade.getValue() : startDate;
-                if (!coversTradingRange(securityPrices.get(trade.getKey()), firstRequiredDay, endDate)) {
+                if (hasIncompleteTradingRange(securityPrices.get(trade.getKey()), firstRequiredDay, endDate)) {
                     presenter.prepareFailView("Market history for " + trade.getKey()
                             + " does not cover the requested holding period.");
                     return;
@@ -144,7 +144,7 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
     }
 
     /** Allows a week for weekends, exchange holidays, and weekly benchmark observations. */
-    private boolean coversTradingRange(List<PricePoint> prices, LocalDate start, LocalDate end) {
+    private boolean hasIncompleteTradingRange(List<PricePoint> prices, LocalDate start, LocalDate end) {
         List<PricePoint> inRange = prices.stream()
                 .filter(point -> !point.getDate().isBefore(start) && !point.getDate().isAfter(end))
                 .sorted(java.util.Comparator.comparing(PricePoint::getDate))
@@ -152,14 +152,14 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
         if (inRange.isEmpty() || (!start.equals(end) && inRange.size() < 2)
                 || inRange.get(0).getDate().isAfter(start.plusDays(7))
                 || inRange.get(inRange.size() - 1).getDate().isBefore(end.minusDays(7))) {
-            return false;
+            return true;
         }
         for (int index = 1; index < inRange.size(); index++) {
             if (inRange.get(index).getDate().isAfter(inRange.get(index - 1).getDate().plusDays(10))) {
-                return false;
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     /**

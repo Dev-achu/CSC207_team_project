@@ -51,7 +51,7 @@ class DatabaseMarketDataCacheTest {
                 uri -> fail("Offline lookup must never send a request"), new DatabaseMarketDataCache(new DatabaseConnection(file)));
         var lookup = offline.lookup("AAPL");
         assertFalse(lookup.isDemoData());
-        assertEquals("Apple", offline.findSecurity("AAPL").getName());
+        assertEquals("Apple", java.util.Objects.requireNonNull(offline.findSecurity("AAPL")).getName());
         assertEquals(24.0, lookup.getSnapshot().getMetrics().getPriceToEarnings().orElseThrow());
         assertTrue(lookup.getSourceNotice().contains("saved closing prices"));
         assertTrue(offline.getMarketPrice("AAPL").saved);

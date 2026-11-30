@@ -64,7 +64,6 @@ public class PerformanceView extends JPanel {
     private static final String LOGGED_OUT = "Log in to compare your portfolio's performance.";
 
     private final PerformanceController controller;
-    private final PerformanceViewModel viewModel;
     private final LoggedInViewModel loggedInViewModel;
     private final SessionTask marketTask;
 
@@ -104,7 +103,6 @@ public class PerformanceView extends JPanel {
                            LoggedInViewModel loggedInViewModel) {
         super(new BorderLayout());
         this.controller = controller;
-        this.viewModel = viewModel;
         this.loggedInViewModel = loggedInViewModel;
         marketTask = new SessionTask(loggedInViewModel);
 
@@ -144,10 +142,6 @@ public class PerformanceView extends JPanel {
     /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
     public void enableBackgroundMarketData() {
         marketTask.enableBackground();
-    }
-
-    public String getViewName() {
-        return viewModel.getViewName();
     }
 
     // ---- actions ----
