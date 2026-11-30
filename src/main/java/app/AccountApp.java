@@ -1,5 +1,7 @@
 package app;
 
+import data_access.AlphaVantageStockDataAccess;
+import data_access.InMemoryPortfolioRepository;
 import data_access.account.FileUserRepository;
 import data_access.account.Pbkdf2PasswordHasher;
 import interface_adapter.account.LoggedInViewModel;
@@ -24,11 +26,12 @@ import view.account.SignupView;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import java.awt.BorderLayout;
+import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Entry point for UC1 Account &amp; Session. This is the only class that picks
- * concrete implementations; everything else depends on interfaces.
+ * Starts the account screens and connects stock lookup to the shared login session.
  */
 public final class AccountApp {
     /** Where accounts are saved. Listed in .gitignore so it is never committed. */
@@ -37,12 +40,13 @@ public final class AccountApp {
     private AccountApp() {
     }
 
-    /** Opens the account window on Swing's event thread. */
-    public static void main(String[] args) {
+    /** Loads the stock data configuration and opens the account window on Swing's event thread. */
+    public static void main(String[] args) throws IOException {
+        AlphaVantageStockDataAccess stockData = new AlphaVantageStockDataAccess(StockLookupApp.readApiKey());
         SwingUtilities.invokeLater(() -> {
             AccountViewManager screens = createScreens(
-                    new FileUserRepository(USERS_FILE), new Pbkdf2PasswordHasher());
-            JFrame window = new JFrame("Portfolio Tracker - Account");
+                    new FileUserRepository(USERS_FILE), new Pbkdf2PasswordHasher(), stockData);
+            JFrame window = new JFrame("Portfolio Tracker");
             window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             window.setContentPane(screens);
             window.pack();
@@ -54,13 +58,19 @@ public final class AccountApp {
 
     /**
      * Wires the sign-up, log-in and log-out flows and returns their screens,
-     * starting on the log-in screen.
+     * starting on the log-in screen with stock data requests disabled.
      *
      * @param users  where accounts are loaded and saved
      * @param hasher hashes and checks passwords
      * @return the account screens, ready to place in a window
      */
     public static AccountViewManager createScreens(UserRepository users, PasswordHasher hasher) {
+        return createScreens(users, hasher, new AlphaVantageStockDataAccess(""));
+    }
+
+    /** Builds the login flow and gives the stock lookup screen the same session model. */
+    private static AccountViewManager createScreens(UserRepository users, PasswordHasher hasher,
+                                                   AlphaVantageStockDataAccess stockData) {
         SignupViewModel signupViewModel = new SignupViewModel();
         LoginViewModel loginViewModel = new LoginViewModel();
         LoggedInViewModel loggedInViewModel = new LoggedInViewModel();
@@ -77,6 +87,8 @@ public final class AccountApp {
         SignupView signupView = new SignupView(signupController, signupViewModel, screens::showLogin);
         LoginView loginView = new LoginView(loginController, loginViewModel, screens::showSignup);
         LoggedInView loggedInView = new LoggedInView(logoutController, loggedInViewModel);
+        loggedInView.add(StockLookupApp.createView(stockData, stockData,
+                new InMemoryPortfolioRepository(), loggedInViewModel), BorderLayout.CENTER);
 
         screens.addScreen(signupView.getViewName(), signupView);
         screens.addScreen(loginView.getViewName(), loginView);

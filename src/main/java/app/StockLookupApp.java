@@ -1,7 +1,6 @@
 package app;
 
-import data_access.AlphaVantageStockDataAccess;
-import data_access.InMemoryPortfolioRepository;
+import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.dashboard.AddTransactionController;
 import interface_adapter.dashboard.DashboardPresenter;
 import interface_adapter.dashboard.DashboardViewModel;
@@ -15,38 +14,26 @@ import use_case.stock_lookup.StockLookupDataAccessInterface;
 import use_case.stock_lookup.StockLookupInteractor;
 import view.StockLookupView;
 
-import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Assembles the standalone stock lookup screen and its portfolio flow. */
+/** Assembles stock lookup and connects purchases to the signed-in account. */
 public final class StockLookupApp {
     private static final String API_KEY_NAME = "ALPHAVANTAGE_API_KEY";
 
     private StockLookupApp() {
     }
 
-    /** Loads the provider configuration and opens the demo on Swing's event thread. */
+    /** Opens stock lookup through the account login flow. */
     public static void main(String[] args) throws IOException {
-        AlphaVantageStockDataAccess dataAccess = new AlphaVantageStockDataAccess(readApiKey());
-        SwingUtilities.invokeLater(() -> {
-            StockLookupView view = createView(dataAccess, dataAccess, new InMemoryPortfolioRepository(), "demo");
-            JFrame window = new JFrame("Stock Lookup - Demo portfolio");
-            window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            window.setContentPane(view);
-            window.pack();
-            window.setMinimumSize(window.getSize());
-            window.setLocationRelativeTo(null);
-            window.setVisible(true);
-        });
+        AccountApp.main(args);
     }
 
-    /** Composes the screen for a portfolio owner supplied by the application. */
+    /** Composes the screen using the account application's shared session. */
     public static StockLookupView createView(StockLookupDataAccessInterface stockData,
                                              DashboardStockDataAccessInterface dashboardData,
-                                             PortfolioRepository portfolios, String username) {
+                                             PortfolioRepository portfolios, LoggedInViewModel session) {
         StockLookupViewModel lookupModel = new StockLookupViewModel();
         StockLookupPresenter lookupPresenter = new StockLookupPresenter(lookupModel);
         StockLookupInteractor lookup = new StockLookupInteractor(stockData, lookupPresenter);
@@ -58,11 +45,11 @@ public final class StockLookupApp {
                 portfolios, dashboardData, dashboardPresenter);
         AddTransactionController transactionController = new AddTransactionController(addTransaction);
 
-        return new StockLookupView(lookupController, lookupModel, transactionController, dashboardModel, username);
+        return new StockLookupView(lookupController, lookupModel, transactionController, dashboardModel, session);
     }
 
     /** Checks the environment first, then the local .env file. */
-    private static String readApiKey() throws IOException {
+    static String readApiKey() throws IOException {
         String environmentKey = System.getenv(API_KEY_NAME);
         if (environmentKey != null && !environmentKey.isBlank()) {
             return environmentKey.strip();

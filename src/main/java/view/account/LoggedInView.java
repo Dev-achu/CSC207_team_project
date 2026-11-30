@@ -14,13 +14,12 @@ import java.awt.FlowLayout;
 
 /**
  * The screen shown while a user is logged in. It greets the user and offers a
- * log-out button. It stands in for the dashboard until UC2 provides one.
+ * log-out button above the signed-in content.
  */
 public class LoggedInView extends JPanel {
     private final LoggedInViewModel viewModel;
 
     private final JLabel greetingLabel = new JLabel(" ");
-    private final JButton logoutButton = new JButton("Log out");
 
     /**
      * Creates the screen.
@@ -33,6 +32,7 @@ public class LoggedInView extends JPanel {
         this.viewModel = viewModel;
         setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         greetingLabel.setName("greeting");
+        JButton logoutButton = new JButton("Log out");
         logoutButton.setName("logoutButton");
 
         JPanel top = new JPanel(new BorderLayout());
@@ -41,7 +41,6 @@ public class LoggedInView extends JPanel {
         actions.add(logoutButton);
         top.add(actions, BorderLayout.EAST);
         add(top, BorderLayout.NORTH);
-        add(new JLabel("Your dashboard will appear here."), BorderLayout.CENTER);
 
         logoutButton.addActionListener(e -> logoutController.execute());
         viewModel.addPropertyChangeListener(e -> onEdt(() -> show((LoggedInState) e.getNewValue())));
