@@ -2,23 +2,23 @@ package interface_adapter.account;
 
 /** What the log-in view displays: the typed username and any error. */
 public class LoginState {
-    private String username = "";
-    private String error = "";
+  private String username = "";
+  private String error = "";
 
-    public String getUsername() {
-        return username;
-    }
+  public String getUsername() {
+    return username;
+  }
 
-    public void setUsername(String username) {
-        this.username = username;
-    }
+  public void setUsername(String username) {
+    this.username = username;
+  }
 
-    /** Returns the error to show, or an empty string if there is none. */
-    public String getError() {
-        return error;
-    }
+  /** Returns the error to show, or an empty string if there is none. */
+  public String getError() {
+    return error;
+  }
 
-    public void setError(String error) {
-        this.error = error;
-    }
+  public void setError(String error) {
+    this.error = error;
+  }
 }

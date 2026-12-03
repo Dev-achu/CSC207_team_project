@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionFilter Configuration 1.0//EN"
+    "https://checkstyle.org/dtds/suppressions_1_0.dtd">
+
+<!--
+    Google Java Style is enforced on all files under src/main/java.
+
+    PackageName is suppressed because our Clean Architecture layers use
+    underscore package names (use_case, data_access, interface_adapter,
+    stock_lookup), matching the course's Clean Architecture examples.
+    Renaming every package would touch every file for no design benefit.
+-->
+<suppressions>
+    <suppress checks="PackageName" files=".*"/>
+</suppressions>
