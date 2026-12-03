@@ -13,6 +13,10 @@ import java.util.List;
  * the shared stock data gateway can implement this interface.
  */
 public interface PerformanceStockDataAccessInterface {
+    /** Enables the coverage check for sources that supply real market observations. */
+    default boolean requiresCoverageCheck() {
+        return false;
+    }
 
     /**
      * Returns the historical price series for a market benchmark over the

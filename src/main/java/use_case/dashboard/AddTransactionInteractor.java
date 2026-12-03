@@ -6,8 +6,10 @@ import entity.Transaction;
 import entity.TransactionType;
 import use_case.PortfolioDataAccessException;
 import use_case.PortfolioRepository;
+import use_case.PortfolioQuoteCurrency;
 
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * UC2 Portfolio Dashboard: adds a buy or sell transaction to the user's
@@ -34,11 +36,11 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
     @Override
     public void execute(AddTransactionInputData inputData) {
         // 1. Check the simple input rules before touching any data.
-        if (inputData.getQuantity() <= 0) {
+        if (!Double.isFinite(inputData.getQuantity()) || inputData.getQuantity() <= 0) {
             presenter.prepareFailView("Quantity must be greater than 0.");
             return;
         }
-        if (inputData.getPrice() <= 0) {
+        if (!Double.isFinite(inputData.getPrice()) || inputData.getPrice() <= 0) {
             presenter.prepareFailView("Price must be greater than 0.");
             return;
         }
@@ -48,20 +50,40 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
         }
 
         // 2. Look up the ticker.
-        String ticker = inputData.getTicker() == null ? "" : inputData.getTicker().trim().toUpperCase();
+        String ticker = inputData.getTicker() == null ? "" : inputData.getTicker().strip()
+                .toUpperCase(java.util.Locale.ROOT);
         Security security = stockDataAccess.findSecurity(ticker);
         if (security == null) {
             presenter.prepareFailView("Unknown ticker: " + ticker);
             return;
         }
 
-        // 3. Load the user's portfolio, or start a new one.
+        Portfolio portfolio;
+        // Both purchase entry points share this repository. Serialize their read-modify-save sequence.
+        synchronized (portfolioRepository) {
+            portfolio = recordTrade(inputData, ticker, security);
+        }
+        if (portfolio == null) {
+            return;
+        }
+
+        // Price holdings after saving so network calls do not hold the repository lock.
+        if (PortfolioQuoteCurrency.mixesMarkets(portfolio.getHoldings().stream()
+                .map(holding -> holding.getSecurity().getTicker()))) {
+            presenter.prepareSuccessView(DashboardSummaryBuilder.mixedMarkets());
+        } else {
+            presenter.prepareSuccessView(DashboardSummaryBuilder.build(portfolio, stockDataAccess));
+        }
+    }
+
+    /** Loads, checks, and saves one trade while the caller owns the shared repository lock. */
+    private Portfolio recordTrade(AddTransactionInputData inputData, String ticker, Security security) {
         Portfolio portfolio;
         try {
             portfolio = portfolioRepository.findByOwner(inputData.getUsername());
         } catch (PortfolioDataAccessException e) {
             presenter.prepareFailView("Could not load your portfolio. Please try again.");
-            return;
+            return null;
         }
         if (portfolio == null) {
             portfolio = new Portfolio(UUID.randomUUID().toString(), inputData.getUsername(), "My Portfolio");
@@ -72,7 +94,14 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
                 && inputData.getQuantity() > portfolio.getQuantityOwned(ticker)) {
             presenter.prepareFailView("Cannot sell " + formatQuantity(inputData.getQuantity()) + " " + ticker
                     + ": you only own " + formatQuantity(portfolio.getQuantityOwned(ticker)) + ".");
-            return;
+            return null;
+        }
+
+        if (inputData.getType() == TransactionType.BUY && PortfolioQuoteCurrency.mixesMarkets(
+                Stream.concat(portfolio.getHoldings().stream().map(holding -> holding.getSecurity().getTicker()),
+                        Stream.of(security.getTicker())))) {
+            presenter.prepareFailView(PortfolioQuoteCurrency.MIXED_MARKETS);
+            return null;
         }
 
         // 5. Record the transaction and save.
@@ -83,11 +112,10 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
             portfolioRepository.save(portfolio);
         } catch (PortfolioDataAccessException e) {
             presenter.prepareFailView("Could not save this transaction. Please try again.");
-            return;
+            return null;
         }
 
-        // 6. Price every holding and send the updated dashboard to the presenter.
-        presenter.prepareSuccessView(DashboardSummaryBuilder.build(portfolio, stockDataAccess));
+        return portfolio;
     }
 
     /** Shows whole numbers without ".0", e.g. 10 instead of 10.0. */

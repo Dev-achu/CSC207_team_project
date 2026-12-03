@@ -64,7 +64,7 @@ public final class FallbackStockDataAccess
         try {
             return primary.lookup(ticker);
         } catch (StockDataException failure) {
-            if (Thread.currentThread().isInterrupted()
+            if (fallback == null || Thread.currentThread().isInterrupted()
                     || (failure.getMessage() != null && failure.getMessage().startsWith("Ticker not found:"))) {
                 throw failure;
             }
@@ -83,26 +83,39 @@ public final class FallbackStockDataAccess
         if (found != null) {
             return found;
         }
-        return fallback.findSecurity(normalized);
+        return fallback == null ? null : fallback.findSecurity(normalized);
     }
 
     @Override
     public double getCurrentPrice(String ticker) throws PriceUnavailableException {
+        return getMarketPrice(ticker).close;
+    }
+
+    @Override
+    public Price getMarketPrice(String ticker) throws PriceUnavailableException {
         String normalized = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
         try {
-            return primary.getCurrentPrice(normalized);
+            return primary.getMarketPrice(normalized);
         } catch (PriceUnavailableException failure) {
-            return fallback.getCurrentPrice(normalized);
+            if (fallback == null || Thread.currentThread().isInterrupted()) {
+                throw failure;
+            }
+            return fallback.getMarketPrice(normalized);
         }
     }
 
     @Override
     public List<PricePoint> getPriceHistory(String ticker, LocalDate startDate, LocalDate endDate) {
         List<PricePoint> history = primary.getPriceHistory(ticker, startDate, endDate);
-        if (!history.isEmpty()) {
+        if (fallback == null || !history.isEmpty()) {
             return history;
         }
         return fallback.getPriceHistory(ticker, startDate, endDate);
+    }
+
+    @Override
+    public boolean requiresCoverageCheck() {
+        return fallback == null && primary.requiresCoverageCheck();
     }
 
     @Override
@@ -111,7 +124,7 @@ public final class FallbackStockDataAccess
         if (benchmark != null && benchmark.hasDataInRange(startDate, endDate)) {
             return benchmark;
         }
-        return fallback.getBenchmarkSeries(benchmarkSymbol, startDate, endDate);
+        return fallback == null ? null : fallback.getBenchmarkSeries(benchmarkSymbol, startDate, endDate);
     }
 
     @Override

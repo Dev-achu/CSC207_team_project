@@ -26,6 +26,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,6 +45,8 @@ public final class AlphaVantageStockDataAccess
         implements StockLookupDataAccessInterface, DashboardStockDataAccessInterface,
         RebalanceStockDataAccessInterface, InflationDataGateway, PerformanceStockDataAccessInterface {
     private static final Duration CACHE_DURATION = Duration.ofHours(1);
+    private static final Duration CLOSE_REFRESH = Duration.ofHours(18);
+    private static final Duration OVERVIEW_REFRESH = Duration.ofDays(7);
     private static final int COMPACT_DAILY_SESSIONS = 100;
     private static final int DAILY_LOOKBACK_DAYS = 140;
     private static final String RATE_LIMIT = "Alpha Vantage's request limit was reached. Try again later.";
@@ -63,6 +66,9 @@ public final class AlphaVantageStockDataAccess
     private final String apiKey;
     private final Clock clock;
     private final ResponseSource source;
+    private final DatabaseMarketDataCache database;
+    private Instant retryAfter = Instant.MIN;
+    private String retryMessage = RATE_LIMIT;
     private final Map<String, Cached<PricePoint>> quotes = new HashMap<>();
     private final Map<String, Cached<Result>> lookups = new HashMap<>();
     private Cached<List<PricePoint>> cpiSeries;
@@ -74,14 +80,27 @@ public final class AlphaVantageStockDataAccess
     }
 
     AlphaVantageStockDataAccess(String apiKey, Clock clock, ResponseSource source) {
+        this(apiKey, clock, source, null);
+    }
+
+    /** Enables SQLite market data for both online and offline sessions. */
+    public AlphaVantageStockDataAccess(String apiKey, DatabaseMarketDataCache database) {
+        this(apiKey, Clock.systemUTC(), new HttpResponseSource(), database);
+    }
+
+    AlphaVantageStockDataAccess(String apiKey, Clock clock, ResponseSource source, DatabaseMarketDataCache database) {
         this.apiKey = apiKey == null ? "" : apiKey.strip();
         this.clock = clock;
         this.source = source;
+        this.database = database;
     }
 
     /** Returns a quote and daily history even when the fundamentals request fails. */
     @Override
     public synchronized Result lookup(String ticker) throws StockDataException {
+        if (database != null) {
+            return lookupWithStorage(canonical(ticker));
+        }
         Cached<Result> previous = lookups.get(ticker);
         if (isFresh(previous)) {
             return previous.value;
@@ -130,8 +149,116 @@ public final class AlphaVantageStockDataAccess
         }
     }
 
+    /** Builds a lookup from a single real daily series and independently refreshed fundamentals. */
+    private Result lookupWithStorage(String ticker) throws StockDataException {
+        String provider = DatabaseMarketDataCache.ALPHA_VANTAGE;
+        String daily = DatabaseMarketDataCache.DAILY;
+        LocalDate today = LocalDate.now(clock);
+        List<PricePoint> history = savedPrices(ticker, daily, provider, today.minusMonths(5), today);
+        boolean saved = !history.isEmpty() && freshPrice(ticker, daily);
+        String reason = "";
+        if (!saved) {
+            try {
+                history = fetchHistory(ticker, false);
+                history = inRange(history, today.minusMonths(5), today);
+            } catch (StockDataException failure) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw failure;
+                }
+                reason = failure.getMessage();
+                if (history.isEmpty() && dailyHistories.containsKey(ticker)) {
+                    history = dailyHistories.get(ticker).value;
+                }
+                if (history.isEmpty()) {
+                    history = savedPrices(ticker, daily, provider, LocalDate.of(1900, 1, 1), today);
+                }
+                String importedProvider = importSource(ticker);
+                List<PricePoint> imported = savedPrices(ticker, daily, importedProvider,
+                        LocalDate.of(1900, 1, 1), today);
+                if (isNewer(lastPoint(imported), lastPoint(history))) {
+                    provider = importedProvider;
+                    history = imported;
+                }
+                saved = true;
+            }
+        }
+        PricePoint lastClose = lastPoint(history);
+        if (provider.equals(DatabaseMarketDataCache.ALPHA_VANTAGE)) {
+            List<PricePoint> priorQuotes = savedPrices(ticker, DatabaseMarketDataCache.QUOTE,
+                    provider, today.minusYears(1), today);
+            PricePoint priorQuote = lastPoint(priorQuotes);
+            if (isNewer(priorQuote, lastClose)) {
+                lastClose = priorQuote;
+                saved = true;
+            }
+        }
+        if (lastClose == null) {
+            throw new StockDataException((reason + " No saved prices are available for " + ticker + ".").strip());
+        }
+        DatabaseMarketDataCache.Overview previous = savedOverview(ticker);
+        JsonObject overview = previous == null ? new JsonObject() : JsonParser.parseString(previous.payload).getAsJsonObject();
+        String fundamentalsNotice = previous == null ? "" : "Fundamentals saved on " + previous.retrieved + ".";
+        if (provider.equals(DatabaseMarketDataCache.ALPHA_VANTAGE)
+                && (previous == null || !clock.instant().isBefore(previous.retrieved.plus(OVERVIEW_REFRESH)))
+                && reason.isEmpty()) {
+            try {
+                JsonObject response = request("OVERVIEW", ticker);
+                if (!response.isEmpty()) {
+                    overview = response;
+                    saveOverview(ticker, overview);
+                    fundamentalsNotice = "";
+                }
+            } catch (StockDataException failure) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw failure;
+                }
+                fundamentalsNotice = fundamentalsNotice.isEmpty() ? failure.getMessage() : fundamentalsNotice;
+            }
+        }
+        String name = field(overview, "Name");
+        Security security = new Security(ticker, name.isBlank() ? ticker : name, inferAssetClass(ticker, name));
+        List<PricePoint> points = new ArrayList<>();
+        for (PricePoint point : history.subList(Math.max(0, history.size() - 100), history.size())) {
+            points.add(new PricePoint(security, point.getDate(), point.getClose()));
+        }
+        StockMetrics metrics = new StockMetrics(number(overview, "PERatio"),
+                number(overview, "52WeekLow"), number(overview, "52WeekHigh"));
+        if (metrics.getPriceToEarnings().isEmpty() && metrics.getWeek52Low().isEmpty()
+                && metrics.getWeek52High().isEmpty()) {
+            fundamentalsNotice = (FUNDAMENTALS_UNAVAILABLE + " " + fundamentalsNotice).strip();
+        }
+        String sourceNotice = "Source: " + provider + (saved ? " (saved closing prices)." : " (end-of-day closes).");
+        if (!reason.isEmpty()) {
+            sourceNotice += " " + reason;
+        }
+        PricePoint quote = new PricePoint(security, lastClose.getDate(), lastClose.getClose());
+        return new Result(new StockSnapshot(quote, points, metrics),
+                "", fundamentalsNotice, false, sourceNotice);
+    }
+
+    /** Maps Toronto aliases to the symbol used by both the provider and SQLite. */
+    static String canonical(String ticker) {
+        String symbol = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+        if ("XIU".equals(symbol)) {
+            return "XIU.TRT";
+        }
+        return symbol.endsWith(".TO") ? symbol.substring(0, symbol.length() - 3) + ".TRT" : symbol;
+    }
+
     @Override
     public synchronized Security findSecurity(String ticker) {
+        if (database != null) {
+            String symbol = canonical(ticker);
+            try {
+                getMarketPrice(symbol);
+                DatabaseMarketDataCache.Overview overview = savedOverview(symbol);
+                String name = overview == null ? symbol
+                        : field(JsonParser.parseString(overview.payload).getAsJsonObject(), "Name");
+                return new Security(ticker, name.isBlank() ? ticker : name, inferAssetClass(symbol, name));
+            } catch (PriceUnavailableException failure) {
+                return null;
+            }
+        }
         Cached<Result> known = lookups.get(ticker);
         if (known != null) {
             return known.value.getSnapshot().getQuote().getSecurity();
@@ -147,11 +274,60 @@ public final class AlphaVantageStockDataAccess
 
     @Override
     public synchronized double getCurrentPrice(String ticker) throws PriceUnavailableException {
+        return getMarketPrice(ticker).close;
+    }
+
+    /** Resolves a fresh or saved closing price without presenting stale data as current. */
+    @Override
+    public synchronized Price getMarketPrice(String ticker) throws PriceUnavailableException {
+        if (database != null) {
+            String symbol = canonical(ticker);
+            String provider = DatabaseMarketDataCache.ALPHA_VANTAGE;
+            LocalDate today = LocalDate.now(clock);
+            LocalDate start = LocalDate.of(1900, 1, 1);
+            List<PricePoint> daily = savedPrices(symbol, DatabaseMarketDataCache.DAILY, provider, start, today);
+            List<PricePoint> quote = savedPrices(symbol, DatabaseMarketDataCache.QUOTE, provider, start, today);
+            PricePoint best = latest(daily, quote);
+            boolean freshDaily = !daily.isEmpty() && freshPrice(symbol, DatabaseMarketDataCache.DAILY);
+            boolean freshQuote = !quote.isEmpty() && freshPrice(symbol, DatabaseMarketDataCache.QUOTE);
+            if (best != null && (freshDaily || freshQuote)) {
+                return new Price(best.getClose(), true);
+            }
+            try {
+                PricePoint online = fetchQuote(symbol);
+                return new Price(online.getClose(), !online.getDate().isAfter(today.minusDays(4)));
+            } catch (StockDataException failure) {
+                if (!Thread.currentThread().isInterrupted()) {
+                    if (best == null) {
+                        best = latest(savedPrices(symbol, DatabaseMarketDataCache.DAILY, importSource(symbol),
+                                start, today), List.of());
+                    }
+                    if (best != null) {
+                        return new Price(best.getClose(), true);
+                    }
+                }
+                throw new PriceUnavailableException(failure.getMessage());
+            }
+        }
         try {
-            return fetchQuote(ticker).getClose();
+            return new Price(fetchQuote(ticker).getClose(), false);
         } catch (StockDataException failure) {
             throw new PriceUnavailableException(failure.getMessage());
         }
+    }
+
+    private PricePoint latest(List<PricePoint> first, List<PricePoint> second) {
+        PricePoint left = lastPoint(first);
+        PricePoint right = lastPoint(second);
+        return isNewer(right, left) ? right : left;
+    }
+
+    private PricePoint lastPoint(List<PricePoint> prices) {
+        return prices.isEmpty() ? null : prices.get(prices.size() - 1);
+    }
+
+    private boolean isNewer(PricePoint candidate, PricePoint current) {
+        return candidate != null && (current == null || candidate.getDate().isAfter(current.getDate()));
     }
 
     /** Uses traded ETF closes as proxies for the supported market indexes. */
@@ -190,6 +366,9 @@ public final class AlphaVantageStockDataAccess
             return List.of();
         }
         String symbol = ticker.strip().toUpperCase(Locale.ROOT);
+        if (database != null) {
+            return storedHistory(canonical(symbol), startDate, endDate);
+        }
         if ("XIU".equals(symbol) || "XIU.TO".equals(symbol)) {
             symbol = "XIU.TRT";
         }
@@ -204,6 +383,49 @@ public final class AlphaVantageStockDataAccess
             }
         }
         return inRange(history, startDate, endDate);
+    }
+
+    @Override
+    public boolean requiresCoverageCheck() {
+        return database != null;
+    }
+
+    /** Reuses local observations for the requested range before attempting another download. */
+    private List<PricePoint> storedHistory(String symbol, LocalDate start, LocalDate end) {
+        String sourceName = DatabaseMarketDataCache.ALPHA_VANTAGE;
+        String daily = DatabaseMarketDataCache.DAILY;
+        String weekly = DatabaseMarketDataCache.WEEKLY;
+        LocalDate today = LocalDate.now(clock);
+        List<PricePoint> dailyPoints = savedPrices(symbol, daily, sourceName, start, end);
+        if (coversRange(dailyPoints, start, end)
+                && (end.isBefore(today.minusDays(4)) || freshPrice(symbol, daily))) {
+            return dailyPoints;
+        }
+        boolean longRange = start.isBefore(today.minusDays(DAILY_LOOKBACK_DAYS));
+        String interval = longRange ? weekly : daily;
+        List<PricePoint> saved = longRange ? savedPrices(symbol, weekly, sourceName, start, end) : dailyPoints;
+        List<PricePoint> imported = savedPrices(symbol, daily, importSource(symbol), start, end);
+        if (saved.isEmpty() || !freshPrice(symbol, interval)) {
+            try {
+                List<PricePoint> updated = inRange(fetchHistory(symbol, longRange), start, end);
+                if (!updated.isEmpty()) {
+                    saved = updated;
+                }
+            } catch (StockDataException failure) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return List.of();
+                }
+            }
+        }
+        if (coversRange(imported, start, end) && !coversRange(saved, start, end)) {
+            return imported;
+        }
+        return saved.isEmpty() ? (dailyPoints.isEmpty() ? imported : dailyPoints) : saved;
+    }
+
+    private boolean coversRange(List<PricePoint> points, LocalDate start, LocalDate end) {
+        return !points.isEmpty() && !points.get(0).getDate().isAfter(start.plusDays(7))
+                && !points.get(points.size() - 1).getDate().isBefore(end.minusDays(7));
     }
 
     /** Falls back to the last successful series for the requested interval. */
@@ -241,6 +463,7 @@ public final class AlphaVantageStockDataAccess
             throw new StockDataException("Price history is unavailable for " + ticker + ".");
         }
         List<PricePoint> history = parseHistory(data, new Security(ticker, ticker, inferAssetClass(ticker, ticker)));
+        savePrices(ticker, weekly ? DatabaseMarketDataCache.WEEKLY : DatabaseMarketDataCache.DAILY, history);
         histories.put(ticker, new Cached<>(history, clock.instant()));
         return history;
     }
@@ -278,6 +501,7 @@ public final class AlphaVantageStockDataAccess
         if (apiKey.isBlank()) {
             throw new StockDataException("Set ALPHAVANTAGE_API_KEY to look up CPI data.");
         }
+        checkRetryWindow();
         URI uri = URI.create("https://www.alphavantage.co/query?function=CPI&interval=monthly&apikey="
                 + encode(apiKey));
         try {
@@ -297,6 +521,9 @@ public final class AlphaVantageStockDataAccess
             }
             cpiSeries = new Cached<>(points, clock.instant());
             return points;
+        } catch (RateLimitException failure) {
+            pauseRequests(failure);
+            throw failure;
         } catch (IOException failure) {
             throw new StockDataException("Could not reach Alpha Vantage. Check your connection and try again.");
         } catch (InterruptedException failure) {
@@ -345,6 +572,7 @@ public final class AlphaVantageStockDataAccess
             Security security = new Security(ticker, ticker, inferAssetClass(ticker, ticker));
             LocalDate date = LocalDate.parse(field(data, "07. latest trading day"));
             PricePoint quote = new PricePoint(security, date, price(data, "05. price"));
+            savePrices(ticker, DatabaseMarketDataCache.QUOTE, List.of(quote));
             quotes.put(ticker, new Cached<>(quote, clock.instant()));
             return quote;
         } catch (DateTimeParseException | IllegalArgumentException failure) {
@@ -354,6 +582,9 @@ public final class AlphaVantageStockDataAccess
 
     static AssetClass inferAssetClass(String ticker, String name) {
         String upperTicker = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+        if (upperTicker.endsWith(".TRT")) {
+            upperTicker = upperTicker.substring(0, upperTicker.length() - 4) + ".TO";
+        }
         if (BOND_TICKERS.contains(upperTicker)) {
             return AssetClass.BOND;
         }
@@ -397,6 +628,7 @@ public final class AlphaVantageStockDataAccess
         if (apiKey.isBlank()) {
             throw new StockDataException("Set ALPHAVANTAGE_API_KEY to look up stocks.");
         }
+        checkRetryWindow();
 
         URI uri = URI.create("https://www.alphavantage.co/query?function=" + function
                 + "&symbol=" + encode(ticker) + "&apikey=" + encode(apiKey));
@@ -408,6 +640,9 @@ public final class AlphaVantageStockDataAccess
             JsonObject data = payload.getAsJsonObject();
             checkProviderMessage(data, function, ticker);
             return data;
+        } catch (RateLimitException failure) {
+            pauseRequests(failure);
+            throw failure;
         } catch (IOException failure) {
             throw new StockDataException("Could not reach Alpha Vantage. Check your connection and try again.");
         } catch (InterruptedException failure) {
@@ -420,10 +655,15 @@ public final class AlphaVantageStockDataAccess
 
     private void checkProviderMessage(JsonObject data, String function, String ticker)
             throws StockDataException {
-        String information = field(data, "Information").toLowerCase(Locale.ROOT);
+        String information = (field(data, "Information") + " " + field(data, "Note")).toLowerCase(Locale.ROOT);
+        if (information.contains("per day") || information.contains("daily limit")
+                || information.contains("daily quota")) {
+            throw new RateLimitException(Duration.ofHours(24),
+                    "Alpha Vantage's daily request limit was reached.");
+        }
         if (data.has("Note") || information.contains("rate limit")
                 || information.contains("requests per") || information.contains("call frequency")) {
-            throw new StockDataException(RATE_LIMIT);
+            throw new RateLimitException(Duration.ofMinutes(1), RATE_LIMIT);
         }
         if (data.has("Information")) {
             throw new StockDataException(ACCESS_DENIED);
@@ -433,6 +673,78 @@ public final class AlphaVantageStockDataAccess
                 throw new StockDataException("Ticker not found: " + ticker + ".");
             }
             throw new StockDataException("Alpha Vantage rejected " + function + " for " + ticker + ".");
+        }
+    }
+
+    private void checkRetryWindow() throws StockDataException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new StockDataException("The market data request was interrupted.");
+        }
+        if (clock.instant().isBefore(retryAfter)) {
+            throw new StockDataException(retryMessage);
+        }
+    }
+
+    private void pauseRequests(RateLimitException failure) {
+        retryAfter = clock.instant().plus(failure.wait);
+        retryMessage = failure.getMessage();
+    }
+
+    private List<PricePoint> savedPrices(String ticker, String interval, String provider, LocalDate start, LocalDate end) {
+        if (provider.isEmpty()) {
+            return List.of();
+        }
+        try {
+            Security security = new Security(ticker, ticker, inferAssetClass(ticker, ticker));
+            List<PricePoint> points = new ArrayList<>();
+            for (PricePoint point : database.prices(ticker, interval, provider, start, end)) {
+                points.add(new PricePoint(security, point.getDate(), point.getClose()));
+            }
+            return points;
+        } catch (SQLException | IllegalArgumentException | DateTimeParseException failure) {
+            return List.of();
+        }
+    }
+
+    private boolean freshPrice(String ticker, String interval) {
+        try {
+            return clock.instant().isBefore(database.lastPriceRetrieval(ticker, interval).plus(CLOSE_REFRESH));
+        } catch (SQLException failure) {
+            return false;
+        }
+    }
+
+    private String importSource(String ticker) {
+        try {
+            return database.importSource(ticker);
+        } catch (SQLException failure) {
+            return "";
+        }
+    }
+
+    private DatabaseMarketDataCache.Overview savedOverview(String ticker) {
+        try {
+            return database.overview(ticker);
+        } catch (SQLException failure) {
+            return null;
+        }
+    }
+
+    private void saveOverview(String ticker, JsonObject overview) {
+        try {
+            database.saveOverview(ticker, clock.instant(), overview.toString());
+        } catch (SQLException failure) {
+            // A valid online response remains usable while SQLite is unavailable.
+        }
+    }
+
+    private void savePrices(String ticker, String interval, List<PricePoint> points) {
+        if (database != null) {
+            try {
+                database.savePrices(ticker, interval, DatabaseMarketDataCache.ALPHA_VANTAGE, clock.instant(), points);
+            } catch (SQLException failure) {
+                // The in-memory cache still serves this session if the local database is unavailable.
+            }
         }
     }
 
@@ -482,7 +794,8 @@ public final class AlphaVantageStockDataAccess
             HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(12)).GET().build();
             HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 429) {
-                throw new StockDataException(RATE_LIMIT);
+                Duration wait = Duration.ofSeconds(retrySeconds(response));
+                throw new RateLimitException(wait, RATE_LIMIT);
             }
             if (response.statusCode() == 401 || response.statusCode() == 403) {
                 throw new StockDataException(ACCESS_DENIED);
@@ -491,6 +804,23 @@ public final class AlphaVantageStockDataAccess
                 throw new StockDataException("Alpha Vantage is unavailable (HTTP " + response.statusCode() + ").");
             }
             return response.body();
+        }
+
+        private long retrySeconds(HttpResponse<String> response) {
+            try {
+                return Math.max(1, response.headers().firstValueAsLong("Retry-After").orElse(60));
+            } catch (NumberFormatException failure) {
+                return 60;
+            }
+        }
+    }
+
+    private static final class RateLimitException extends StockDataException {
+        private final Duration wait;
+
+        RateLimitException(Duration wait, String message) {
+            super(message);
+            this.wait = wait;
         }
     }
 

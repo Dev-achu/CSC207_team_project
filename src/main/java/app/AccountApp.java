@@ -3,6 +3,8 @@ package app;
 import data_access.AlphaVantageStockDataAccess;
 import data_access.DatabaseConnection;
 import data_access.DatabaseInflationDataGateway;
+import data_access.DatabaseMarketDataCache;
+import data_access.DemoStockDataAccess;
 import data_access.DatabasePortfolioRepository;
 import data_access.DatabaseUserRepository;
 import data_access.DemoInflationDataGateway;
@@ -66,18 +68,22 @@ public final class AccountApp {
     public static void main(String[] args) throws IOException {
         // Plain (not bold) text in Java's default look, matching every screen.
         UIManager.put("swing.boldMetal", Boolean.FALSE);
-        DatabaseConnection database = new DatabaseConnection(DATABASE_FILE);
+        boolean demo = java.util.Arrays.asList(args).contains("--demo");
+        DatabaseConnection database = new DatabaseConnection(demo ? Path.of("portfolio_tracker_demo.db") : DATABASE_FILE);
         UserRepository users = new DatabaseUserRepository(database);
         PortfolioRepository portfolios = new DatabasePortfolioRepository(database);
         InflationDataGateway cpiDatabase = new DatabaseInflationDataGateway(database);
-        AlphaVantageStockDataAccess alphaVantage = new AlphaVantageStockDataAccess(StockLookupApp.readApiKey());
-        FallbackStockDataAccess marketData = new FallbackStockDataAccess(alphaVantage, cpiDatabase);
+        AlphaVantageStockDataAccess alphaVantage = demo ? new AlphaVantageStockDataAccess("")
+                : new AlphaVantageStockDataAccess(StockLookupApp.readApiKey(), new DatabaseMarketDataCache(database));
+        FallbackStockDataAccess marketData = new FallbackStockDataAccess(alphaVantage,
+                demo ? new DemoStockDataAccess() : null, cpiDatabase, demo ? new DemoInflationDataGateway() : null);
 
         SwingUtilities.invokeLater(() -> {
             AccountViewManager screens = createScreens(
                     users, new Pbkdf2PasswordHasher(), portfolios,
-                    marketData, marketData, marketData, marketData, marketData);
-            JFrame window = new JFrame("Portfolio Tracker & Rebalancer");
+                    marketData, marketData, marketData, marketData, marketData, true);
+            JFrame window = new JFrame(demo ? "Portfolio Tracker & Rebalancer - Simulated Demo"
+                    : "Portfolio Tracker & Rebalancer");
             window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             window.setContentPane(screens);
             window.pack();
@@ -125,6 +131,16 @@ public final class AccountApp {
                                                    PerformanceStockDataAccessInterface performanceData,
                                                    RebalanceStockDataAccessInterface rebalanceData,
                                                    InflationDataGateway inflationData) {
+        return createScreens(users, hasher, portfolios, lookupData, dashboardData, performanceData,
+                rebalanceData, inflationData, false);
+    }
+
+    static AccountViewManager createScreens(UserRepository users, PasswordHasher hasher,
+                                            PortfolioRepository portfolios, StockLookupDataAccessInterface lookupData,
+                                            DashboardStockDataAccessInterface dashboardData,
+                                            PerformanceStockDataAccessInterface performanceData,
+                                            RebalanceStockDataAccessInterface rebalanceData,
+                                            InflationDataGateway inflationData, boolean backgroundMarketData) {
         SignupViewModel signupViewModel = new SignupViewModel();
         LoginViewModel loginViewModel = new LoginViewModel();
         LoggedInViewModel loggedInViewModel = new LoggedInViewModel();
@@ -150,6 +166,11 @@ public final class AccountApp {
         PerformanceView performanceView = PerformanceApp.createView(
                 portfolios, performanceData, inflationData, loggedInViewModel);
         RebalanceView rebalanceView = RebalanceApp.createView(portfolios, rebalanceData, loggedInViewModel);
+        if (backgroundMarketData) {
+            dashboardView.enableBackgroundMarketData();
+            performanceView.enableBackgroundMarketData();
+            rebalanceView.enableBackgroundMarketData();
+        }
 
         JTabbedPane features = new JTabbedPane();
         features.setName("featureTabs");

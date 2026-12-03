@@ -6,6 +6,7 @@ import interface_adapter.performance.PerformanceController;
 import interface_adapter.performance.PerformanceState;
 import interface_adapter.performance.PerformanceViewModel;
 import view.common.AppStyle;
+import view.common.SessionTask;
 import view.common.CardPanel;
 import view.common.StyledButton;
 
@@ -63,8 +64,8 @@ public class PerformanceView extends JPanel {
     private static final String LOGGED_OUT = "Log in to compare your portfolio's performance.";
 
     private final PerformanceController controller;
-    private final PerformanceViewModel viewModel;
     private final LoggedInViewModel loggedInViewModel;
+    private final SessionTask marketTask;
 
     private final JLabel userLabel = new JLabel(" ");
 
@@ -102,8 +103,8 @@ public class PerformanceView extends JPanel {
                            LoggedInViewModel loggedInViewModel) {
         super(new BorderLayout());
         this.controller = controller;
-        this.viewModel = viewModel;
         this.loggedInViewModel = loggedInViewModel;
+        marketTask = new SessionTask(loggedInViewModel);
 
         setBackground(AppStyle.PAGE);
         setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
@@ -130,7 +131,7 @@ public class PerformanceView extends JPanel {
         add(resultArea, BorderLayout.CENTER);
 
         compareButton.addActionListener(e -> compare());
-        viewModel.addPropertyChangeListener(e -> onEdt(() -> show((PerformanceState) e.getNewValue())));
+        viewModel.addPropertyChangeListener(e -> marketTask.publishForOwner(() -> show((PerformanceState) e.getNewValue())));
         loggedInViewModel.addPropertyChangeListener(
                 e -> onEdt(() -> sessionChanged((LoggedInState) e.getNewValue())));
 
@@ -138,14 +139,18 @@ public class PerformanceView extends JPanel {
         sessionChanged(loggedInViewModel.getState());
     }
 
-    public String getViewName() {
-        return viewModel.getViewName();
+    /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
+    public void enableBackgroundMarketData() {
+        marketTask.enableBackground();
     }
 
     // ---- actions ----
 
     /** Reads the form and asks the controller to compare. */
     private void compare() {
+        if (marketTask.isRunning()) {
+            return;
+        }
         String username = loggedInViewModel.getState().getUsername();
         if (username.isEmpty()) {
             showError("Please log in to compare your performance.");
@@ -160,7 +165,11 @@ public class PerformanceView extends JPanel {
             showError("Dates must look like 2026-11-29 (year-month-day).");
             return;
         }
-        controller.execute(username, start, end, BENCHMARK_SYMBOLS[benchmarkBox.getSelectedIndex()]);
+        String benchmark = BENCHMARK_SYMBOLS[benchmarkBox.getSelectedIndex()];
+        marketTask.run(() -> controller.execute(username, start, end, benchmark), busy -> {
+            compareButton.setEnabled(!busy);
+            compareButton.setText(busy ? "Comparing..." : "Compare");
+        }, () -> showError("Unable to compare portfolio performance."));
     }
 
     /** Clears old results when someone logs in or out. */

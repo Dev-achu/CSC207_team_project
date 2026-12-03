@@ -8,6 +8,7 @@ import interface_adapter.rebalance.RebalanceState;
 import interface_adapter.rebalance.RebalanceViewModel;
 import interface_adapter.rebalance.TradeTableRow;
 import view.common.AppStyle;
+import view.common.SessionTask;
 import view.common.CardPanel;
 import view.common.StyledButton;
 
@@ -87,8 +88,8 @@ public class RebalanceView extends JPanel {
     private static final String LOGGED_OUT = "Log in to plan a rebalance of your portfolio.";
 
     private final RebalanceController controller;
-    private final RebalanceViewModel viewModel;
     private final LoggedInViewModel loggedInViewModel;
+    private final SessionTask marketTask;
 
     private final JLabel userLabel = new JLabel(" ");
 
@@ -137,8 +138,8 @@ public class RebalanceView extends JPanel {
                          LoggedInViewModel loggedInViewModel) {
         super(new BorderLayout());
         this.controller = controller;
-        this.viewModel = viewModel;
         this.loggedInViewModel = loggedInViewModel;
+        marketTask = new SessionTask(loggedInViewModel);
 
         for (int i = 0; i < targetFields.length; i++) {
             targetFields[i] = new JTextField(5);
@@ -188,7 +189,7 @@ public class RebalanceView extends JPanel {
         for (JTextField field : targetFields) {
             field.getDocument().addDocumentListener(totalUpdater);
         }
-        viewModel.addPropertyChangeListener(e -> onEdt(() -> show((RebalanceState) e.getNewValue())));
+        viewModel.addPropertyChangeListener(e -> marketTask.publishForOwner(() -> show((RebalanceState) e.getNewValue())));
         loggedInViewModel.addPropertyChangeListener(
                 e -> onEdt(() -> sessionChanged((LoggedInState) e.getNewValue())));
 
@@ -196,14 +197,18 @@ public class RebalanceView extends JPanel {
         sessionChanged(loggedInViewModel.getState());
     }
 
-    public String getViewName() {
-        return viewModel.getViewName();
+    /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
+    public void enableBackgroundMarketData() {
+        marketTask.enableBackground();
     }
 
     // ---- actions ----
 
     /** Reads the form and asks the controller for a plan. */
     private void plan() {
+        if (marketTask.isRunning()) {
+            return;
+        }
         String username = loggedInViewModel.getState().getUsername();
         if (username.isEmpty()) {
             showError("Please log in to plan a rebalance.");
@@ -227,7 +232,10 @@ public class RebalanceView extends JPanel {
             showError("The drift threshold must be a number, like 5.");
             return;
         }
-        controller.execute(username, targets, threshold);
+        marketTask.run(() -> controller.execute(username, targets, threshold), busy -> {
+            planButton.setEnabled(!busy);
+            planButton.setText(busy ? "Planning..." : "Plan rebalance");
+        }, () -> showError("Unable to complete the rebalancing plan."));
     }
 
     /** Clears old results when someone logs in or out. */
@@ -389,11 +397,11 @@ public class RebalanceView extends JPanel {
         c.anchor = GridBagConstraints.LAST_LINE_START;
         c.fill = GridBagConstraints.HORIZONTAL;
         for (int i = 0; i < targetFields.length; i++) {
-            JLabel label = addLabelledField(fields, c, i, CLASS_LABELS[i] + " (%)", targetFields[i], 1.0);
+            JLabel label = addLabelledField(fields, c, i, CLASS_LABELS[i] + " (%)", targetFields[i]);
             label.setIcon(new SwatchIcon(AppStyle.colourFor(CLASS_NAMES[i])));
             label.setIconTextGap(6);
         }
-        addLabelledField(fields, c, targetFields.length, "Drift threshold (%)", thresholdField, 1.0);
+        addLabelledField(fields, c, targetFields.length, "Drift threshold (%)", thresholdField);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         buttons.setOpaque(false);
         buttons.add(planButton);
@@ -601,12 +609,12 @@ public class RebalanceView extends JPanel {
     }
 
     private static JLabel addLabelledField(JPanel panel, GridBagConstraints c, int column,
-                                           String text, JComponent field, double weight) {
+                                           String text, JComponent field) {
         JLabel label = AppStyle.caption(text);
         label.setLabelFor(field);
         AppStyle.styleField(field);
         c.gridx = column;
-        c.weightx = weight;
+        c.weightx = 1.0;
         c.gridy = 0;
         c.insets = new Insets(0, 0, 4, 12);
         panel.add(label, c);

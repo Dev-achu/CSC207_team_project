@@ -1,6 +1,7 @@
 package use_case.dashboard;
 
 import entity.Security;
+import use_case.MarketPriceSource;
 
 /**
  * The market data the Portfolio Dashboard use case needs: looking up a
@@ -8,7 +9,7 @@ import entity.Security;
  * Segregation). The Alpha Vantage adapter implements this port so the
  * dashboard and stock lookup can reuse cached quotes.
  */
-public interface DashboardStockDataAccessInterface {
+public interface DashboardStockDataAccessInterface extends MarketPriceSource {
 
     /**
      * Looks up a security by ticker.

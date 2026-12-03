@@ -25,7 +25,8 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
     public void prepareSuccessView(AddTransactionOutputData outputData) {
         DashboardState state = dashboardViewModel.getState();
 
-        state.setTotalValue(formatMoney(outputData.getTotalValue()));
+        String valuationNotice = outputData.getValuationNotice();
+        state.setTotalValue(valuationNotice.isEmpty() ? formatMoney(outputData.getTotalValue()) : "Unavailable");
 
         Map<String, String> allocation = new LinkedHashMap<>();
         Map<String, Double> allocationPercentages = new LinkedHashMap<>();
@@ -53,7 +54,9 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
         }
         state.setHoldingTable(table);
 
-        if (outputData.getStalePriceTickers().isEmpty()) {
+        if (!valuationNotice.isEmpty()) {
+            state.setWarning(valuationNotice);
+        } else if (outputData.getStalePriceTickers().isEmpty()) {
             state.setWarning("");
         } else {
             state.setWarning("Could not fetch current prices for "

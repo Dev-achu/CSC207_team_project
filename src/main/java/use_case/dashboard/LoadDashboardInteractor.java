@@ -3,6 +3,7 @@ package use_case.dashboard;
 import entity.Portfolio;
 import use_case.PortfolioDataAccessException;
 import use_case.PortfolioRepository;
+import use_case.PortfolioQuoteCurrency;
 
 /**
  * UC2 Portfolio Dashboard: shows a user's current total value and allocation
@@ -51,6 +52,11 @@ public class LoadDashboardInteractor implements LoadDashboardInputBoundary {
         }
 
         // 3. Price every holding and send the dashboard to the presenter.
+        if (PortfolioQuoteCurrency.mixesMarkets(portfolio.getHoldings().stream()
+                .map(holding -> holding.getSecurity().getTicker()))) {
+            presenter.prepareSuccessView(DashboardSummaryBuilder.mixedMarkets());
+            return;
+        }
         presenter.prepareSuccessView(DashboardSummaryBuilder.build(portfolio, stockDataAccess));
     }
 }
