@@ -109,9 +109,11 @@ tests/
 ```
 
 ### Shared DataAccess interfaces
-- `StockLookupDataAccessInterface`: quote, price history, key metrics. **Owner: Member C.**
-- `InflationDataGateway`: CPI series. **Owner: Member D.**
-- `PortfolioRepository`, `UserRepository`: persistence. **Owners: Members B and A.**
+- `StockLookupDataAccessInterface`: quote, price history, key metrics. **Owner: Diego.**
+- `InflationDataGateway`: CPI series. **Owner: Achu.**
+- `PortfolioRepository`: portfolio persistence. **Owner: Ryan.**
+- `UserRepository`: account persistence. **Owner: Haroun.**
+- SQLite implementations of all persistence interfaces (`DatabaseUserRepository`, `DatabasePortfolioRepository`, `DatabaseInflationDataGateway`): **Achu.**
 
 Interactors depend only on these interfaces so tests can use in-memory stubs.
 
