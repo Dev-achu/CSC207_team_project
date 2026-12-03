@@ -1,8 +1,5 @@
 package view.performance;
 
-import view.common.AppStyle;
-
-import javax.swing.JPanel;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -15,175 +12,200 @@ import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import javax.swing.JPanel;
+import view.common.AppStyle;
 
 /**
- * A line chart of cumulative return (in percent) over time for the portfolio,
- * the benchmark and inflation. The lines differ by colour and by style
- * (inflation is dashed), and the final values are also shown as text by the
- * screen, so colour is never the only way to read it.
+ * A line chart of cumulative return (in percent) over time for the portfolio, the benchmark and
+ * inflation. The lines differ by colour and by style (inflation is dashed), and the final values
+ * are also shown as text by the screen, so colour is never the only way to read it.
  */
 class ReturnChart extends JPanel {
-    static final Color PORTFOLIO_COLOUR = new Color(0x0072B2);
-    static final Color BENCHMARK_COLOUR = new Color(0xE69F00);
-    static final Color INFLATION_COLOUR = new Color(0x6B7280);
+  static final Color PORTFOLIO_COLOUR = new Color(0x0072B2);
+  static final Color BENCHMARK_COLOUR = new Color(0xE69F00);
+  static final Color INFLATION_COLOUR = new Color(0x6B7280);
 
-    private static final int LEFT = 56;
-    private static final int RIGHT = 16;
-    private static final int TOP = 12;
-    private static final int BOTTOM = 30;
-    private static final int TICKS = 5;
+  private static final int LEFT = 56;
+  private static final int RIGHT = 16;
+  private static final int TOP = 12;
+  private static final int BOTTOM = 30;
+  private static final int TICKS = 5;
 
-    private List<String> dates = new ArrayList<>();
-    private List<Double> portfolio = new ArrayList<>();
-    private List<Double> benchmark = new ArrayList<>();
-    private List<Double> inflation = new ArrayList<>();
+  private List<String> dates = new ArrayList<>();
+  private List<Double> portfolio = new ArrayList<>();
+  private List<Double> benchmark = new ArrayList<>();
+  private List<Double> inflation = new ArrayList<>();
 
-    ReturnChart() {
-        setOpaque(false);
-        setPreferredSize(new Dimension(640, 260));
-        setMinimumSize(new Dimension(320, 180));
+  ReturnChart() {
+    setOpaque(false);
+    setPreferredSize(new Dimension(640, 260));
+    setMinimumSize(new Dimension(320, 180));
+  }
+
+  /**
+   * Shows new data. All lists must be the same length.
+   *
+   * @param newDates the date of each point
+   * @param newPortfolio the portfolio's cumulative return at each point, in percent
+   * @param newBenchmark the benchmark's cumulative return at each point, in percent
+   * @param newInflation cumulative inflation at each point, in percent
+   */
+  void setData(
+      List<String> newDates,
+      List<Double> newPortfolio,
+      List<Double> newBenchmark,
+      List<Double> newInflation) {
+    dates = new ArrayList<>(newDates);
+    portfolio = new ArrayList<>(newPortfolio);
+    benchmark = new ArrayList<>(newBenchmark);
+    inflation = new ArrayList<>(newInflation);
+    String description =
+        dates.isEmpty()
+            ? "No chart data."
+            : String.format(
+                Locale.CANADA,
+                "Cumulative return from %s to %s: portfolio %.2f%%, benchmark %.2f%%, inflation"
+                    + " %.2f%%.",
+                dates.get(0),
+                dates.get(dates.size() - 1),
+                last(portfolio),
+                last(benchmark),
+                last(inflation));
+    getAccessibleContext().setAccessibleDescription(description);
+    setToolTipText(description);
+    repaint();
+  }
+
+  /** Removes all data. */
+  void clear() {
+    setData(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+  }
+
+  @Override
+  protected void paintComponent(Graphics g) {
+    super.paintComponent(g);
+    Graphics2D g2 = (Graphics2D) g.create();
+    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    g2.setRenderingHint(
+        RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    g2.setFont(AppStyle.SMALL);
+    FontMetrics metrics = g2.getFontMetrics();
+
+    int plotWidth = getWidth() - LEFT - RIGHT;
+    int plotHeight = getHeight() - TOP - BOTTOM;
+    if (dates.size() < 2 || plotWidth <= 0 || plotHeight <= 0) {
+      g2.setColor(AppStyle.MUTED);
+      String text = "No chart data yet.";
+      g2.drawString(text, (getWidth() - metrics.stringWidth(text)) / 2, getHeight() / 2);
+      g2.dispose();
+      return;
     }
 
-    /**
-     * Shows new data. All lists must be the same length.
-     *
-     * @param newDates     the date of each point
-     * @param newPortfolio the portfolio's cumulative return at each point, in percent
-     * @param newBenchmark the benchmark's cumulative return at each point, in percent
-     * @param newInflation cumulative inflation at each point, in percent
-     */
-    void setData(List<String> newDates, List<Double> newPortfolio,
-                 List<Double> newBenchmark, List<Double> newInflation) {
-        dates = new ArrayList<>(newDates);
-        portfolio = new ArrayList<>(newPortfolio);
-        benchmark = new ArrayList<>(newBenchmark);
-        inflation = new ArrayList<>(newInflation);
-        String description = dates.isEmpty() ? "No chart data."
-                : String.format(Locale.CANADA,
-                        "Cumulative return from %s to %s: portfolio %.2f%%, benchmark %.2f%%, inflation %.2f%%.",
-                        dates.get(0), dates.get(dates.size() - 1), last(portfolio), last(benchmark), last(inflation));
-        getAccessibleContext().setAccessibleDescription(description);
-        setToolTipText(description);
-        repaint();
+    // The y-axis always includes 0 so gains and losses are easy to compare.
+    double min = 0;
+    double max = 0;
+    for (List<Double> series : List.of(portfolio, benchmark, inflation)) {
+      for (double value : series) {
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      }
+    }
+    double step = niceStep((max - min) / TICKS);
+    min = Math.floor(min / step) * step;
+    max = Math.ceil(max / step) * step;
+    if (max - min < step) {
+      max = min + step;
     }
 
-    /** Removes all data. */
-    void clear() {
-        setData(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+    // Horizontal grid lines with percent labels.
+    for (double value = min; value <= max + step / 2; value += step) {
+      int y = toY(value, min, max, plotHeight);
+      g2.setColor(Math.abs(value) < step / 2 ? AppStyle.FIELD_BORDER : AppStyle.CARD_BORDER);
+      g2.drawLine(LEFT, y, LEFT + plotWidth, y);
+      String label = String.format(Locale.CANADA, "%.0f%%", value);
+      if (step < 1) {
+        label = String.format(Locale.CANADA, "%.1f%%", value);
+      }
+      g2.setColor(AppStyle.MUTED);
+      g2.drawString(label, LEFT - 8 - metrics.stringWidth(label), y + metrics.getAscent() / 2 - 1);
     }
 
-    @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g2.setFont(AppStyle.SMALL);
-        FontMetrics metrics = g2.getFontMetrics();
-
-        int plotWidth = getWidth() - LEFT - RIGHT;
-        int plotHeight = getHeight() - TOP - BOTTOM;
-        if (dates.size() < 2 || plotWidth <= 0 || plotHeight <= 0) {
-            g2.setColor(AppStyle.MUTED);
-            String text = "No chart data yet.";
-            g2.drawString(text, (getWidth() - metrics.stringWidth(text)) / 2, getHeight() / 2);
-            g2.dispose();
-            return;
-        }
-
-        // The y-axis always includes 0 so gains and losses are easy to compare.
-        double min = 0;
-        double max = 0;
-        for (List<Double> series : List.of(portfolio, benchmark, inflation)) {
-            for (double value : series) {
-                min = Math.min(min, value);
-                max = Math.max(max, value);
-            }
-        }
-        double step = niceStep((max - min) / TICKS);
-        min = Math.floor(min / step) * step;
-        max = Math.ceil(max / step) * step;
-        if (max - min < step) {
-            max = min + step;
-        }
-
-        // Horizontal grid lines with percent labels.
-        for (double value = min; value <= max + step / 2; value += step) {
-            int y = toY(value, min, max, plotHeight);
-            g2.setColor(Math.abs(value) < step / 2 ? AppStyle.FIELD_BORDER : AppStyle.CARD_BORDER);
-            g2.drawLine(LEFT, y, LEFT + plotWidth, y);
-            String label = String.format(Locale.CANADA, "%.0f%%", value);
-            if (step < 1) {
-                label = String.format(Locale.CANADA, "%.1f%%", value);
-            }
-            g2.setColor(AppStyle.MUTED);
-            g2.drawString(label, LEFT - 8 - metrics.stringWidth(label), y + metrics.getAscent() / 2 - 1);
-        }
-
-        // Date labels: first, middle and last point.
-        int[] labelled = {0, dates.size() / 2, dates.size() - 1};
-        for (int index : labelled) {
-            String label = dates.get(index);
-            int x = toX(index, plotWidth);
-            int textX = Math.max(LEFT, Math.min(x - metrics.stringWidth(label) / 2,
-                    LEFT + plotWidth - metrics.stringWidth(label)));
-            g2.drawString(label, textX, TOP + plotHeight + metrics.getAscent() + 8);
-        }
-
-        Stroke solid = new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-        Stroke dashed = new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
-                10f, new float[] {6f, 5f}, 0f);
-        drawLine(g2, inflation, INFLATION_COLOUR, dashed, min, max, plotWidth, plotHeight);
-        drawLine(g2, benchmark, BENCHMARK_COLOUR, solid, min, max, plotWidth, plotHeight);
-        drawLine(g2, portfolio, PORTFOLIO_COLOUR, solid, min, max, plotWidth, plotHeight);
-        g2.dispose();
+    // Date labels: first, middle and last point.
+    int[] labelled = {0, dates.size() / 2, dates.size() - 1};
+    for (int index : labelled) {
+      String label = dates.get(index);
+      int x = toX(index, plotWidth);
+      int textX =
+          Math.max(
+              LEFT,
+              Math.min(
+                  x - metrics.stringWidth(label) / 2,
+                  LEFT + plotWidth - metrics.stringWidth(label)));
+      g2.drawString(label, textX, TOP + plotHeight + metrics.getAscent() + 8);
     }
 
-    private void drawLine(Graphics2D g2, List<Double> series, Color colour, Stroke stroke,
-                          double min, double max, int plotWidth, int plotHeight) {
-        Path2D path = new Path2D.Double();
-        for (int i = 0; i < series.size(); i++) {
-            double x = toX(i, plotWidth);
-            double y = toY(series.get(i), min, max, plotHeight);
-            if (i == 0) {
-                path.moveTo(x, y);
-            } else {
-                path.lineTo(x, y);
-            }
-        }
-        g2.setColor(colour);
-        g2.setStroke(stroke);
-        g2.draw(path);
-    }
+    Stroke solid = new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    Stroke dashed =
+        new BasicStroke(
+            2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f, new float[] {6f, 5f}, 0f);
+    drawLine(g2, inflation, INFLATION_COLOUR, dashed, min, max, plotWidth, plotHeight);
+    drawLine(g2, benchmark, BENCHMARK_COLOUR, solid, min, max, plotWidth, plotHeight);
+    drawLine(g2, portfolio, PORTFOLIO_COLOUR, solid, min, max, plotWidth, plotHeight);
+    g2.dispose();
+  }
 
-    private int toX(int index, int plotWidth) {
-        return LEFT + (int) Math.round((double) index / (dates.size() - 1) * plotWidth);
+  private void drawLine(
+      Graphics2D g2,
+      List<Double> series,
+      Color colour,
+      Stroke stroke,
+      double min,
+      double max,
+      int plotWidth,
+      int plotHeight) {
+    Path2D path = new Path2D.Double();
+    for (int i = 0; i < series.size(); i++) {
+      double x = toX(i, plotWidth);
+      double y = toY(series.get(i), min, max, plotHeight);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
     }
+    g2.setColor(colour);
+    g2.setStroke(stroke);
+    g2.draw(path);
+  }
 
-    private static int toY(double value, double min, double max, int plotHeight) {
-        return TOP + (int) Math.round((max - value) / (max - min) * plotHeight);
-    }
+  private int toX(int index, int plotWidth) {
+    return LEFT + (int) Math.round((double) index / (dates.size() - 1) * plotWidth);
+  }
 
-    /** Rounds a raw step up to 1, 2 or 5 times a power of ten, so axis labels are tidy. */
-    private static double niceStep(double raw) {
-        if (raw <= 0) {
-            return 1;
-        }
-        double power = Math.pow(10, Math.floor(Math.log10(raw)));
-        double fraction = raw / power;
-        if (fraction <= 1) {
-            return power;
-        }
-        if (fraction <= 2) {
-            return 2 * power;
-        }
-        if (fraction <= 5) {
-            return 5 * power;
-        }
-        return 10 * power;
-    }
+  private static int toY(double value, double min, double max, int plotHeight) {
+    return TOP + (int) Math.round((max - value) / (max - min) * plotHeight);
+  }
 
-    private static double last(List<Double> values) {
-        return values.isEmpty() ? 0 : values.get(values.size() - 1);
+  /** Rounds a raw step up to 1, 2 or 5 times a power of ten, so axis labels are tidy. */
+  private static double niceStep(double raw) {
+    if (raw <= 0) {
+      return 1;
     }
+    double power = Math.pow(10, Math.floor(Math.log10(raw)));
+    double fraction = raw / power;
+    if (fraction <= 1) {
+      return power;
+    }
+    if (fraction <= 2) {
+      return 2 * power;
+    }
+    if (fraction <= 5) {
+      return 5 * power;
+    }
+    return 10 * power;
+  }
+
+  private static double last(List<Double> values) {
+    return values.isEmpty() ? 0 : values.get(values.size() - 1);
+  }
 }
