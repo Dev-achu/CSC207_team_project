@@ -193,6 +193,28 @@ class AlphaVantageStockDataAccessTest {
   }
 
   @Test
+  void overviewLimitLeavesPricesAvailableAndRetriesFundamentalsAfterOneMinute() throws Exception {
+    MutableClock clock = new MutableClock();
+    AlphaVantageStockDataAccess dataAccess =
+        new AlphaVantageStockDataAccess(
+            "test-key",
+            clock,
+            uri -> {
+              if (uri.getQuery().startsWith("function=OVERVIEW")
+                  && clock.instant().equals(Instant.EPOCH)) {
+                return "{\"Information\":\"Our standard API rate limit is 25 requests per day.\"}";
+              }
+              return response(uri);
+            });
+
+    assertTrue(dataAccess.lookup("AAPL").getFundamentalsWarning().contains("request limit"));
+    assertTrue(dataAccess.lookup("MSFT").getFundamentalsWarning().contains("request limit"));
+
+    clock.now = clock.now.plus(Duration.ofMinutes(1));
+    assertEquals("", dataAccess.lookup("IBM").getFundamentalsWarning());
+  }
+
+  @Test
   void networkFailureUsesLastSuccessfulSnapshotAfterExpiry() throws Exception {
     MutableClock clock = new MutableClock();
     AlphaVantageStockDataAccess dataAccess =

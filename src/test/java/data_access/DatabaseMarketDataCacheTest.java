@@ -91,11 +91,11 @@ class DatabaseMarketDataCacheTest {
             cache);
     var saved = client.lookup("AAPL");
     assertEquals(179, saved.getSnapshot().getQuote().getClose());
-    assertTrue(saved.getSourceNotice().contains("daily request limit"));
+    assertTrue(saved.getSourceNotice().contains("request limit"));
     assertThrows(StockDataException.class, () -> client.lookup("MSFT"));
     assertEquals(1, requests.size());
 
-    clock.now = NOW.plusSeconds(86_400);
+    clock.now = NOW.plusSeconds(60);
     assertEquals(195.25, client.lookup("AAPL").getSnapshot().getQuote().getClose());
     assertEquals(3, requests.size());
   }

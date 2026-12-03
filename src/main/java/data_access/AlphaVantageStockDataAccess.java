@@ -78,8 +78,7 @@ public final class AlphaVantageStockDataAccess
   private final Clock clock;
   private final ResponseSource source;
   private final DatabaseMarketDataCache database;
-  private Instant retryAfter = Instant.MIN;
-  private String retryMessage = RATE_LIMIT;
+  private final Map<String, Instant> retryAfterByFunction = new HashMap<>();
   private final Map<String, Cached<PricePoint>> quotes = new HashMap<>();
   private final Map<String, Cached<Result>> lookups = new HashMap<>();
   private Cached<List<PricePoint>> cpiSeries;
@@ -556,7 +555,7 @@ public final class AlphaVantageStockDataAccess
     if (apiKey.isBlank()) {
       throw new StockDataException("Set ALPHAVANTAGE_API_KEY to look up CPI data.");
     }
-    checkRetryWindow();
+    checkRetryWindow("CPI");
     URI uri =
         URI.create(
             "https://www.alphavantage.co/query?function=CPI&interval=monthly&apikey="
@@ -579,7 +578,7 @@ public final class AlphaVantageStockDataAccess
       cpiSeries = new Cached<>(points, clock.instant());
       return points;
     } catch (RateLimitException failure) {
-      pauseRequests(failure);
+      pauseRequests("CPI", failure);
       throw failure;
     } catch (IOException failure) {
       throw new StockDataException(
@@ -691,7 +690,7 @@ public final class AlphaVantageStockDataAccess
     if (apiKey.isBlank()) {
       throw new StockDataException("Set ALPHAVANTAGE_API_KEY to look up stocks.");
     }
-    checkRetryWindow();
+    checkRetryWindow(function);
 
     URI uri =
         URI.create(
@@ -710,7 +709,7 @@ public final class AlphaVantageStockDataAccess
       checkProviderMessage(data, function, ticker);
       return data;
     } catch (RateLimitException failure) {
-      pauseRequests(failure);
+      pauseRequests(function, failure);
       throw failure;
     } catch (IOException failure) {
       throw new StockDataException(
@@ -727,13 +726,14 @@ public final class AlphaVantageStockDataAccess
       throws StockDataException {
     String information =
         (field(data, "Information") + " " + field(data, "Note")).toLowerCase(Locale.ROOT);
-    if (information.contains("per day")
-        || information.contains("daily limit")
-        || information.contains("daily quota")) {
-      throw new RateLimitException(
-          Duration.ofHours(24), "Alpha Vantage's daily request limit was reached.");
+    if ("OVERVIEW".equals(function) && information.contains("premium endpoint")) {
+      throw new StockDataException(
+          "Alpha Vantage requires a premium key for company fundamentals.");
     }
     if (data.has("Note")
+        || information.contains("per day")
+        || information.contains("daily limit")
+        || information.contains("daily quota")
         || information.contains("rate limit")
         || information.contains("requests per")
         || information.contains("call frequency")) {
@@ -750,18 +750,17 @@ public final class AlphaVantageStockDataAccess
     }
   }
 
-  private void checkRetryWindow() throws StockDataException {
+  private void checkRetryWindow(String function) throws StockDataException {
     if (Thread.currentThread().isInterrupted()) {
       throw new StockDataException("The market data request was interrupted.");
     }
-    if (clock.instant().isBefore(retryAfter)) {
-      throw new StockDataException(retryMessage);
+    if (clock.instant().isBefore(retryAfterByFunction.getOrDefault(function, Instant.MIN))) {
+      throw new StockDataException(RATE_LIMIT);
     }
   }
 
-  private void pauseRequests(RateLimitException failure) {
-    retryAfter = clock.instant().plus(failure.wait);
-    retryMessage = failure.getMessage();
+  private void pauseRequests(String function, RateLimitException failure) {
+    retryAfterByFunction.put(function, clock.instant().plus(failure.wait));
   }
 
   private List<PricePoint> savedPrices(
