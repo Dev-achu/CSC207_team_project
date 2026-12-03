@@ -87,25 +87,29 @@ Every use case has: `Controller`, `InputBoundary`, `Interactor`, `OutputBoundary
 ### Package layout
 
 ```
-src/
-  entity/
-  use_case/
-    account/
-    dashboard/
-    stock_lookup/
-    performance/
-    rebalance/
-  interface_adapter/
-    account/ dashboard/ stock_lookup/ performance/ rebalance/
-  data_access/
-    AlphaVantageStockDataAccess (market API, with caching)
-    InflationDataGateway    (CPI source)
-    UserRepository
-    PortfolioRepository
-  view/
-  app/                      (dependency wiring, entry point)
-tests/
-  entity/ use_case/ data_access/
+src/main/java/
+  entity/              Portfolio, Holding, Transaction,
+                       Security, User, Benchmark, ...
+  use_case/            interfaces: PortfolioRepository,
+                       UserRepository, InflationDataGateway
+    account/  dashboard/  stock_lookup/
+    performance/  rebalance/
+  interface_adapter/   ViewModel (shared)
+    account/  dashboard/  stock_lookup/
+    performance/  rebalance/
+  data_access/         AlphaVantageStockDataAccess,
+                       FallbackStockDataAccess,
+                       DatabaseConnection, Database*,
+                       FilePortfolioRepository,
+                       InMemory*, Demo* (offline data)
+    account/           FileUserRepository,
+                       Pbkdf2PasswordHasher
+  view/                StockLookupView, StockPriceChart,
+                       TickerSuggestions
+    common/            AppStyle, CardPanel, StyledButton
+    account/  dashboard/  performance/  rebalance/
+  app/                 Main (entry point), wiring
+src/test/java/         mirrors the packages above
 ```
 
 ### Shared DataAccess interfaces
