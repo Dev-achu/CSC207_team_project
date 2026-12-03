@@ -67,6 +67,8 @@ Entities have no dependency on APIs, databases, or UI.
 | `TargetAllocation` | map of assetClass → weight | validates sum = 100% |
 | `RebalanceAction` | security or assetClass, side, amount | |
 | `RebalancePlan` | list of RebalanceAction, driftSummary | |
+| `StockSnapshot` | quote, price history, metrics | one lookup result (UC3) |
+| `StockMetrics` | P/E, 52-week low/high | values may be unavailable |
 
 ## Architecture
 
