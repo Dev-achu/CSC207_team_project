@@ -172,7 +172,7 @@ The performance adapter can share cached daily closes with lookup. For longer ra
 - Branch naming: `uc<number>-<short-description>`.
 - Each PR needs at least one review from another member.
 - Keep entities stable; changes to entities need a heads-up in the team chat.
-- Weekly sync: <day/time>. Update the progress checklist below after each one.
+- Weekly sync: November 30 at 3 PM. Update the progress checklist below after each one.
 
 ## Progress Checklist
 
