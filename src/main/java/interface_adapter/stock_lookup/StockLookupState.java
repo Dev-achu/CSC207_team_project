@@ -9,7 +9,6 @@ public final class StockLookupState {
   private final String quote;
   private final String tradingDay;
   private final double price;
-  private final String metrics;
   private final List<Double> closes;
   private final String firstDate;
   private final String lastDate;
@@ -21,7 +20,6 @@ public final class StockLookupState {
       String quote,
       String tradingDay,
       double price,
-      String metrics,
       List<Double> closes,
       String firstDate,
       String lastDate,
@@ -31,7 +29,6 @@ public final class StockLookupState {
     this.quote = quote;
     this.tradingDay = tradingDay;
     this.price = price;
-    this.metrics = metrics;
     this.closes = List.copyOf(closes);
     this.firstDate = firstDate;
     this.lastDate = lastDate;
@@ -40,7 +37,7 @@ public final class StockLookupState {
 
   /** Creates an initial or failed lookup state with no quote or chart data. */
   public static StockLookupState empty(String status) {
-    return new StockLookupState("", "", "", "", 0, "", List.of(), "", "", status);
+    return new StockLookupState("", "", "", "", 0, List.of(), "", "", status);
   }
 
   /** Tells the view if there is a stock result to display. */
@@ -66,10 +63,6 @@ public final class StockLookupState {
 
   public double getPrice() {
     return price;
-  }
-
-  public String getMetrics() {
-    return metrics;
   }
 
   public List<Double> getCloses() {

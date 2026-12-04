@@ -33,7 +33,6 @@ public class StockLookupInteractor implements StockLookupInputBoundary {
     try {
       StockLookupDataAccessInterface.Result result = stockData.lookup(normalizedTicker);
       String reason = result.getCacheReason();
-      // A stale snapshot can carry both a cache notice and a fundamentals warning.
       StringJoiner notice = new StringJoiner(" ");
       if (result.isDemoData()) {
         notice.add("Showing simulated demo prices.");
@@ -43,9 +42,6 @@ public class StockLookupInteractor implements StockLookupInputBoundary {
       }
       if (!reason.isEmpty()) {
         notice.add("Showing cached data. " + reason);
-      }
-      if (!result.getFundamentalsWarning().isEmpty()) {
-        notice.add(result.getFundamentalsWarning());
       }
       presenter.prepareSuccessView(
           new StockLookupOutputData(result.getSnapshot(), notice.toString()));

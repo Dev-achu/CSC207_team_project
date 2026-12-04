@@ -51,7 +51,6 @@ public final class AlphaVantageStockDataAccess
         PerformanceStockDataAccessInterface {
   private static final Duration CACHE_DURATION = Duration.ofHours(1);
   private static final Duration CLOSE_REFRESH = Duration.ofHours(18);
-  private static final Duration OVERVIEW_REFRESH = Duration.ofDays(7);
   private static final int COMPACT_DAILY_SESSIONS = 100;
   private static final int DAILY_LOOKBACK_DAYS = 140;
   private static final String RATE_LIMIT =
@@ -59,7 +58,6 @@ public final class AlphaVantageStockDataAccess
   private static final String INVALID_DATA = "Alpha Vantage returned an invalid response.";
   private static final String ACCESS_DENIED =
       "Alpha Vantage denied the request. Check your API key and plan.";
-  private static final String FUNDAMENTALS_UNAVAILABLE = "Fundamentals are unavailable.";
 
   private static final Set<String> BOND_TICKERS =
       Set.of(
@@ -107,7 +105,7 @@ public final class AlphaVantageStockDataAccess
     this.database = database;
   }
 
-  /** Returns a quote and daily history even when the fundamentals request fails. */
+  /** Returns a quote and daily history. */
   @Override
   public synchronized Result lookup(String ticker) throws StockDataException {
     if (database != null) {
@@ -122,53 +120,19 @@ public final class AlphaVantageStockDataAccess
       final PricePoint latest = fetchQuote(ticker);
       List<PricePoint> daily = fetchHistory(ticker, false);
 
-      // An empty overview lets the metric parser mark each missing value as unavailable.
-      JsonObject overview = new JsonObject();
-      String fundamentalsWarning = "";
-      try {
-        overview = request("OVERVIEW", ticker);
-        if (overview.isEmpty()) {
-          fundamentalsWarning = FUNDAMENTALS_UNAVAILABLE;
-        }
-      } catch (StockDataException failure) {
-        fundamentalsWarning = FUNDAMENTALS_UNAVAILABLE + " " + failure.getMessage();
-      }
-      String name = field(overview, "Name");
-      String resolvedName = name.isBlank() ? ticker : name;
-      Security security = new Security(ticker, resolvedName, inferAssetClass(ticker, resolvedName));
-      // Use the company name for display while keeping the cached prices reusable.
-      List<PricePoint> history = new ArrayList<>();
-      for (PricePoint point : daily) {
-        history.add(new PricePoint(security, point.getDate(), point.getClose()));
-      }
-      StockMetrics metrics =
-          new StockMetrics(
-              number(overview, "PERatio"),
-              number(overview, "52WeekLow"),
-              number(overview, "52WeekHigh"));
-      if (fundamentalsWarning.isEmpty()
-          && metrics.getPriceToEarnings().isEmpty()
-          && metrics.getWeek52Low().isEmpty()
-          && metrics.getWeek52High().isEmpty()) {
-        fundamentalsWarning = FUNDAMENTALS_UNAVAILABLE;
-      }
-      PricePoint quote = new PricePoint(security, latest.getDate(), latest.getClose());
-      StockSnapshot snapshot = new StockSnapshot(quote, history, metrics);
-      Result result = new Result(snapshot, "", fundamentalsWarning);
+      Result result =
+          new Result(new StockSnapshot(latest, daily, new StockMetrics(null, null, null)), "");
       lookups.put(ticker, new Cached<>(result, clock.instant()));
       return result;
     } catch (StockDataException failure) {
       if (previous == null) {
         throw failure;
       }
-      return new Result(
-          previous.value.getSnapshot(),
-          failure.getMessage(),
-          previous.value.getFundamentalsWarning());
+      return new Result(previous.value.getSnapshot(), failure.getMessage());
     }
   }
 
-  /** Builds a lookup from a single real daily series and independently refreshed fundamentals. */
+  /** Builds a lookup from a daily series or saved closing prices. */
   private Result lookupWithStorage(String ticker) throws StockDataException {
     String provider = DatabaseMarketDataCache.ALPHA_VANTAGE;
     String daily = DatabaseMarketDataCache.DAILY;
@@ -216,47 +180,15 @@ public final class AlphaVantageStockDataAccess
           (reason + " No saved prices are available for " + ticker + ".").strip());
     }
     DatabaseMarketDataCache.Overview previous = savedOverview(ticker);
-    JsonObject overview =
+    String name =
         previous == null
-            ? new JsonObject()
-            : JsonParser.parseString(previous.payload).getAsJsonObject();
-    String fundamentalsNotice =
-        previous == null ? "" : "Fundamentals saved on " + previous.retrieved + ".";
-    if (provider.equals(DatabaseMarketDataCache.ALPHA_VANTAGE)
-        && (previous == null
-            || !clock.instant().isBefore(previous.retrieved.plus(OVERVIEW_REFRESH)))
-        && reason.isEmpty()) {
-      try {
-        JsonObject response = request("OVERVIEW", ticker);
-        if (!response.isEmpty()) {
-          overview = response;
-          saveOverview(ticker, overview);
-          fundamentalsNotice = "";
-        }
-      } catch (StockDataException failure) {
-        if (Thread.currentThread().isInterrupted()) {
-          throw failure;
-        }
-        fundamentalsNotice =
-            fundamentalsNotice.isEmpty() ? failure.getMessage() : fundamentalsNotice;
-      }
-    }
-    String name = field(overview, "Name");
+            ? ""
+            : field(JsonParser.parseString(previous.payload).getAsJsonObject(), "Name");
     Security security =
         new Security(ticker, name.isBlank() ? ticker : name, inferAssetClass(ticker, name));
     List<PricePoint> points = new ArrayList<>();
     for (PricePoint point : history.subList(Math.max(0, history.size() - 100), history.size())) {
       points.add(new PricePoint(security, point.getDate(), point.getClose()));
-    }
-    StockMetrics metrics =
-        new StockMetrics(
-            number(overview, "PERatio"),
-            number(overview, "52WeekLow"),
-            number(overview, "52WeekHigh"));
-    if (metrics.getPriceToEarnings().isEmpty()
-        && metrics.getWeek52Low().isEmpty()
-        && metrics.getWeek52High().isEmpty()) {
-      fundamentalsNotice = (FUNDAMENTALS_UNAVAILABLE + " " + fundamentalsNotice).strip();
     }
     String sourceNotice =
         "Source: " + provider + (saved ? " (saved closing prices)." : " (end-of-day closes).");
@@ -265,7 +197,11 @@ public final class AlphaVantageStockDataAccess
     }
     PricePoint quote = new PricePoint(security, lastClose.getDate(), lastClose.getClose());
     return new Result(
-        new StockSnapshot(quote, points, metrics), "", fundamentalsNotice, false, sourceNotice);
+        new StockSnapshot(quote, points, new StockMetrics(null, null, null)),
+        "",
+        "",
+        false,
+        sourceNotice);
   }
 
   /** Maps Toronto aliases to the symbol used by both the provider and SQLite. */
@@ -726,10 +662,6 @@ public final class AlphaVantageStockDataAccess
       throws StockDataException {
     String information =
         (field(data, "Information") + " " + field(data, "Note")).toLowerCase(Locale.ROOT);
-    if ("OVERVIEW".equals(function) && information.contains("premium endpoint")) {
-      throw new StockDataException(
-          "Alpha Vantage requires a premium key for company fundamentals.");
-    }
     if (data.has("Note")
         || information.contains("per day")
         || information.contains("daily limit")
@@ -803,14 +735,6 @@ public final class AlphaVantageStockDataAccess
       return database.overview(ticker);
     } catch (SQLException failure) {
       return null;
-    }
-  }
-
-  private void saveOverview(String ticker, JsonObject overview) {
-    try {
-      database.saveOverview(ticker, clock.instant(), overview.toString());
-    } catch (SQLException failure) {
-      // A valid online response remains usable while SQLite is unavailable.
     }
   }
 
