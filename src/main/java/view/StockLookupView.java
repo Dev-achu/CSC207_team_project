@@ -41,7 +41,6 @@ public final class StockLookupView extends JPanel {
   private final JButton add = new StyledButton("Add to portfolio", false);
   private final JLabel security = new JLabel();
   private final JLabel quote = new JLabel();
-  private final JLabel metrics = new JLabel();
   private final JLabel lookupStatus = new JLabel();
   private final JLabel portfolioStatus = new JLabel(" ");
   private final JTextArea holdings = new JTextArea(4, 40);
@@ -130,7 +129,7 @@ public final class StockLookupView extends JPanel {
     title.setFont(AppStyle.TITLE);
     title.setForeground(AppStyle.TEXT);
     JLabel subtitle =
-        new JLabel("Search a ticker to inspect its quote, price history and key metrics");
+        new JLabel("Search a ticker to see its latest close and price history");
     subtitle.setFont(AppStyle.BASE);
     subtitle.setForeground(AppStyle.MUTED);
     userLabel.setFont(AppStyle.BASE);
@@ -164,14 +163,11 @@ public final class StockLookupView extends JPanel {
     security.setForeground(AppStyle.TEXT);
     quote.setFont(AppStyle.CARD_TITLE);
     quote.setForeground(AppStyle.TEXT);
-    metrics.setFont(AppStyle.SMALL);
-    metrics.setForeground(AppStyle.MUTED);
     lookupStatus.setFont(AppStyle.SMALL);
     lookupStatus.setForeground(AppStyle.MUTED);
     panel.add(controls);
     panel.add(security);
     panel.add(quote);
-    panel.add(metrics);
     panel.add(lookupStatus);
     return panel;
   }
@@ -242,7 +238,6 @@ public final class StockLookupView extends JPanel {
     add.setName("lookupAddButton");
     security.setName("lookupSecurity");
     quote.setName("lookupQuote");
-    metrics.setName("lookupMetrics");
     lookupStatus.setName("lookupStatus");
     portfolioStatus.setName("lookupPortfolioStatus");
     holdings.setName("lookupHoldings");
@@ -267,7 +262,7 @@ public final class StockLookupView extends JPanel {
         () -> lookupController.execute(submittedTicker), lookupStatus, "Loading market data...");
   }
 
-  /** Displays the quote, metrics, chart, and warning from the lookup state. */
+  /** Displays the quote, chart, and status from the lookup state. */
   private void showLookup(StockLookupState state) {
     currentResult = state;
     if (state.hasResult()) {
@@ -277,18 +272,14 @@ public final class StockLookupView extends JPanel {
               : state.getTicker() + " - " + state.getName();
       security.setText(heading);
       quote.setText("Latest close: " + state.getQuote() + " (" + state.getTradingDay() + ")");
-      metrics.setText(state.getMetrics());
     } else {
       security.setText(" ");
       quote.setText(" ");
-      metrics.setText(" ");
     }
     chart.setHistory(state.getCloses(), state.getFirstDate(), state.getLastDate());
     String status = state.getStatus();
     lookupStatus.setForeground(
-        status.isEmpty()
-            ? AppStyle.MUTED
-            : state.hasResult() ? AppStyle.WARNING_TEXT : AppStyle.ERROR_TEXT);
+        state.hasResult() || status.isEmpty() ? AppStyle.MUTED : AppStyle.ERROR_TEXT);
     lookupStatus.setText(status.isEmpty() ? "Enter a ticker to look up its market data." : status);
     if (state.hasResult() && status.isEmpty()) {
       lookupStatus.setText(" ");
