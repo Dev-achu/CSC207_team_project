@@ -20,9 +20,10 @@ public class SignupPresenter implements SignupOutputBoundary {
   /** Starts the session for the new user and clears the sign-up form. */
   @Override
   public void prepareSuccessView(SignupOutputData outputData) {
-    LoggedInState session = loggedInViewModel.getState();
+    LoggedInState session = new LoggedInState();
     session.setUserId(outputData.getUserId());
     session.setUsername(outputData.getUsername());
+    loggedInViewModel.setState(session);
     loggedInViewModel.firePropertyChanged();
 
     signupViewModel.setState(new SignupState());

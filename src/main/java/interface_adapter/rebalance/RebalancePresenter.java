@@ -167,7 +167,11 @@ public class RebalancePresenter implements RebalanceOutputBoundary {
   }
 
   private static String formatSignedPercent(double fraction) {
-    return String.format(Locale.CANADA, "%+.1f%%", fraction * 100);
+    double percent = fraction * 100;
+    if (Math.abs(percent) < 0.05) {
+      percent = 0.0;
+    }
+    return String.format(Locale.CANADA, "%+.1f%%", percent);
   }
 
   /** Shows whole share counts without decimals and fractional ones to 4 places. */

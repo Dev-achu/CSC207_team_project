@@ -54,7 +54,7 @@ public class DatabasePortfolioRepository implements PortfolioRepository {
           + " FROM portfolio_transactions WHERE portfolio_id = ? ORDER BY order_index ASC";
 
   private static final String DELETE_EXISTING_PORTFOLIO =
-      "DELETE FROM portfolios WHERE owner_username = ? OR id = ?";
+      "DELETE FROM portfolios WHERE owner_username = ?";
 
   private static final String INSERT_PORTFOLIO =
       "INSERT INTO portfolios (id, owner_username, name) VALUES (?, ?, ?)";
@@ -159,7 +159,6 @@ public class DatabasePortfolioRepository implements PortfolioRepository {
         try (PreparedStatement deleteStatement =
             connection.prepareStatement(DELETE_EXISTING_PORTFOLIO)) {
           deleteStatement.setString(1, portfolio.getOwnerUsername());
-          deleteStatement.setString(2, portfolio.getId());
           deleteStatement.executeUpdate();
         }
 

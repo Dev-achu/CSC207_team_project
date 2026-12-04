@@ -96,7 +96,7 @@ public class DemoStockDataAccess
 
   @Override
   public Result lookup(String ticker) throws StockDataException {
-    String normalized = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+    String normalized = normalizeTicker(ticker);
     Security security = securities.get(normalized);
     Double currentPrice = prices.get(normalized);
     if (security == null || currentPrice == null) {
@@ -119,12 +119,13 @@ public class DemoStockDataAccess
 
   @Override
   public Security findSecurity(String ticker) {
-    return securities.get(ticker);
+    return securities.get(normalizeTicker(ticker));
   }
 
   @Override
   public double getCurrentPrice(String ticker) throws PriceUnavailableException {
-    Double price = prices.get(ticker);
+    String normalized = normalizeTicker(ticker);
+    Double price = prices.get(normalized);
     if (price == null) {
       throw new PriceUnavailableException("No demo price for " + ticker + ".");
     }
@@ -134,12 +135,13 @@ public class DemoStockDataAccess
   @Override
   public List<PricePoint> getPriceHistory(String ticker, LocalDate startDate, LocalDate endDate) {
     List<PricePoint> history = new ArrayList<>();
-    Security security = securities.get(ticker);
-    if (security == null) {
+    String normalized = normalizeTicker(ticker);
+    Security security = securities.get(normalized);
+    if (security == null || startDate == null || endDate == null || startDate.isAfter(endDate)) {
       return history;
     }
     for (LocalDate date : pointDates(startDate, endDate)) {
-      history.add(new PricePoint(security, date, priceOn(ticker, date)));
+      history.add(new PricePoint(security, date, priceOn(normalized, date)));
     }
     return history;
   }
@@ -147,15 +149,19 @@ public class DemoStockDataAccess
   @Override
   public Benchmark getBenchmarkSeries(
       String benchmarkSymbol, LocalDate startDate, LocalDate endDate) {
-    String name = benchmarkNames.get(benchmarkSymbol);
+    if (startDate == null || endDate == null || startDate.isAfter(endDate)) {
+      return null;
+    }
+    String normalized = normalizeBenchmark(benchmarkSymbol);
+    String name = benchmarkNames.get(normalized);
     if (name == null) {
       return null;
     }
     List<PricePoint> series = new ArrayList<>();
     for (LocalDate date : pointDates(startDate, endDate)) {
-      series.add(new PricePoint(date, priceOn(benchmarkSymbol, date)));
+      series.add(new PricePoint(date, priceOn(normalized, date)));
     }
-    return new Benchmark(name, benchmarkSymbol, series);
+    return new Benchmark(name, normalized, series);
   }
 
   /**
@@ -166,7 +172,8 @@ public class DemoStockDataAccess
    * @return the demo price on that date
    */
   public double priceOn(String ticker, LocalDate date) {
-    double[] trend = trends.get(ticker);
+    String normalized = normalizeTicker(ticker);
+    double[] trend = trends.get(normalized);
     if (trend == null) {
       throw new IllegalArgumentException("No demo data for " + ticker + ".");
     }
@@ -178,9 +185,31 @@ public class DemoStockDataAccess
     return Math.round(price * 100) / 100.0;
   }
 
+  private static String normalizeTicker(String ticker) {
+    String symbol = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
+    if ("XIU.TO".equals(symbol) || "XIU.TRT".equals(symbol)) {
+      return "XIU";
+    }
+    return symbol;
+  }
+
+  private static String normalizeBenchmark(String benchmarkSymbol) {
+    String symbol = normalizeTicker(benchmarkSymbol);
+    if ("S&P 500".equals(symbol)) {
+      return "SPY";
+    }
+    if ("TSX".equals(symbol)) {
+      return "XIU";
+    }
+    return symbol;
+  }
+
   /** Weekly dates from start to end, always including both ends. */
   private static List<LocalDate> pointDates(LocalDate startDate, LocalDate endDate) {
     List<LocalDate> dates = new ArrayList<>();
+    if (startDate == null || endDate == null || startDate.isAfter(endDate)) {
+      return dates;
+    }
     LocalDate date = startDate;
     while (date.isBefore(endDate)) {
       dates.add(date);

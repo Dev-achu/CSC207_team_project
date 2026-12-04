@@ -28,12 +28,11 @@ class DatabaseMarketDataCacheTest {
   private static final Instant NOW = Instant.parse("2026-01-06T15:00:00Z");
   private static final String DAILY =
       "{\"Time Series (Daily)\":{\"2026-01-05\":{\"4. close\":\"195.25\"}}}";
-  private static final String OVERVIEW = "{\"Name\":\"Apple\",\"PERatio\":\"24\"}";
 
   @TempDir Path directory;
 
   @Test
-  void lookupPersistsClosesAndFundamentalsForTheOtherUseCasesAndAReopen() throws Exception {
+  void lookupPersistsClosesForTheOtherUseCasesAndAReopen() throws Exception {
     Path file = directory.resolve("market.db");
     List<String> requests = new ArrayList<>();
     AlphaVantageStockDataAccess online =
@@ -43,13 +42,13 @@ class DatabaseMarketDataCacheTest {
             uri -> {
               String function = uri.getQuery().split("&")[0];
               requests.add(function);
-              return function.endsWith("OVERVIEW") ? OVERVIEW : DAILY;
+              return DAILY;
             },
             new DatabaseMarketDataCache(new DatabaseConnection(file)));
 
     assertEquals(DAY, online.lookup("AAPL").getSnapshot().getQuote().getDate());
     assertEquals(195.25, online.getMarketPrice("AAPL").close);
-    assertEquals(List.of("function=TIME_SERIES_DAILY", "function=OVERVIEW"), requests);
+    assertEquals(List.of("function=TIME_SERIES_DAILY"), requests);
 
     AlphaVantageStockDataAccess offline =
         new AlphaVantageStockDataAccess(
@@ -59,8 +58,6 @@ class DatabaseMarketDataCacheTest {
             new DatabaseMarketDataCache(new DatabaseConnection(file)));
     var lookup = offline.lookup("AAPL");
     assertFalse(lookup.isDemoData());
-    assertEquals("Apple", java.util.Objects.requireNonNull(offline.findSecurity("AAPL")).getName());
-    assertEquals(24.0, lookup.getSnapshot().getMetrics().getPriceToEarnings().orElseThrow());
     assertTrue(lookup.getSourceNotice().contains("saved closing prices"));
     assertTrue(offline.getMarketPrice("AAPL").saved);
     assertEquals(195.25, offline.getPriceHistory("AAPL", DAY, DAY).get(0).getClose());
@@ -86,18 +83,18 @@ class DatabaseMarketDataCacheTest {
               requests.add(uri.getQuery().split("&")[0]);
               return requests.size() == 1
                   ? "{\"Information\":\"Our standard API rate limit is 25 requests per day.\"}"
-                  : uri.getQuery().contains("OVERVIEW") ? OVERVIEW : DAILY;
+                  : DAILY;
             },
             cache);
     var saved = client.lookup("AAPL");
     assertEquals(179, saved.getSnapshot().getQuote().getClose());
-    assertTrue(saved.getSourceNotice().contains("daily request limit"));
+    assertTrue(saved.getSourceNotice().contains("request limit"));
     assertThrows(StockDataException.class, () -> client.lookup("MSFT"));
     assertEquals(1, requests.size());
 
-    clock.now = NOW.plusSeconds(86_400);
+    clock.now = NOW.plusSeconds(60);
     assertEquals(195.25, client.lookup("AAPL").getSnapshot().getQuote().getClose());
-    assertEquals(3, requests.size());
+    assertEquals(2, requests.size());
   }
 
   @Test

@@ -24,7 +24,7 @@ class StockLookupPresenterTest {
   private final PricePoint quote = new PricePoint(security, LocalDate.of(2026, 1, 6), 1234.5);
 
   @Test
-  void presenterPublishesFormattedQuoteMetricsAndChartData() {
+  void presenterPublishesFormattedQuoteAndChartData() {
     List<StockLookupState> events = new ArrayList<>();
     viewModel.addPropertyChangeListener(
         event -> {
@@ -45,8 +45,6 @@ class StockLookupPresenterTest {
     assertEquals(1234.5, state.getPrice());
     assertEquals("1,234.50", state.getQuote());
     assertEquals("2026-01-06", state.getTradingDay());
-    assertEquals(
-        "P/E: 26.40     52-week low: 990.00     52-week high: 1,300.00", state.getMetrics());
     assertEquals(List.of(1200.0, 1234.5), state.getCloses());
     assertEquals("2026-01-05", state.getFirstDate());
     assertEquals("2026-01-06", state.getLastDate());

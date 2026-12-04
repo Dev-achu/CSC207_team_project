@@ -32,10 +32,10 @@ public class Transaction {
     if (security == null || type == null || date == null) {
       throw new IllegalArgumentException("Security, type and date are required.");
     }
-    if (quantity <= 0) {
+    if (!Double.isFinite(quantity) || quantity <= 0) {
       throw new IllegalArgumentException("Quantity must be greater than 0.");
     }
-    if (price <= 0) {
+    if (!Double.isFinite(price) || price <= 0) {
       throw new IllegalArgumentException("Price must be greater than 0.");
     }
     this.id = id;

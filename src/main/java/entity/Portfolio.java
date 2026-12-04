@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -42,7 +43,7 @@ public class Portfolio {
   public void addTransaction(Transaction transaction) {
     String ticker = transaction.getSecurity().getTicker();
     if (transaction.getType() == TransactionType.SELL) {
-      if (transaction.getQuantity() > getQuantityOwned(ticker)) {
+      if (transaction.getQuantity() > getQuantityOwned(ticker) + Holding.QUANTITY_EPSILON) {
         throw new IllegalArgumentException("Cannot sell more " + ticker + " than is owned.");
       }
       Holding holding = holdings.get(ticker);
@@ -68,7 +69,10 @@ public class Portfolio {
    * @return the quantity owned, or 0 if none
    */
   public double getQuantityOwned(String ticker) {
-    Holding holding = holdings.get(ticker);
+    if (ticker == null) {
+      return 0;
+    }
+    Holding holding = holdings.get(ticker.trim().toUpperCase(Locale.ROOT));
     if (holding == null) {
       return 0;
     }
@@ -84,9 +88,13 @@ public class Portfolio {
    * @return the last traded price, or 0 if there are no transactions for it
    */
   public double getLastTradePrice(String ticker) {
+    if (ticker == null) {
+      return 0;
+    }
+    String normalized = ticker.trim().toUpperCase(Locale.ROOT);
     Transaction latest = null;
     for (Transaction t : transactions) {
-      if (t.getSecurity().getTicker().equals(ticker)
+      if (t.getSecurity().getTicker().equals(normalized)
           && (latest == null || !t.getDate().isBefore(latest.getDate()))) {
         latest = t;
       }

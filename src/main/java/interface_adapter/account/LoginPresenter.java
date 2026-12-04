@@ -17,9 +17,10 @@ public class LoginPresenter implements LoginOutputBoundary {
   /** Starts the session and clears the log-in form. */
   @Override
   public void prepareSuccessView(LoginOutputData outputData) {
-    LoggedInState session = loggedInViewModel.getState();
+    LoggedInState session = new LoggedInState();
     session.setUserId(outputData.getUserId());
     session.setUsername(outputData.getUsername());
+    loggedInViewModel.setState(session);
     loggedInViewModel.firePropertyChanged();
 
     loginViewModel.setState(new LoginState());

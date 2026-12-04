@@ -71,6 +71,7 @@ public class DashboardView extends JPanel {
 
   private final AddTransactionController addTransactionController;
   private final LoadDashboardController loadDashboardController;
+  private final DashboardViewModel dashboardViewModel;
   private final LoggedInViewModel loggedInViewModel;
   private final SessionTask marketTask;
 
@@ -123,6 +124,7 @@ public class DashboardView extends JPanel {
     super(new BorderLayout());
     this.addTransactionController = addTransactionController;
     this.loadDashboardController = loadDashboardController;
+    this.dashboardViewModel = dashboardViewModel;
     this.loggedInViewModel = loggedInViewModel;
     marketTask = new SessionTask(loggedInViewModel);
 
@@ -259,6 +261,8 @@ public class DashboardView extends JPanel {
   /** Loads the new user's dashboard on log in; clears the screen on log out. */
   private void sessionChanged(LoggedInState session) {
     waitingForAdd = false;
+    refreshQueued = false;
+    dashboardViewModel.setState(new DashboardState());
     if (session.isLoggedIn()) {
       userLabel.setText("Signed in as " + session.getUsername());
       resetForm();
@@ -328,6 +332,7 @@ public class DashboardView extends JPanel {
   }
 
   private void showLoggedOut() {
+    dashboardViewModel.setState(new DashboardState());
     userLabel.setText("Not signed in");
     totalLabel.setText("-");
     holdingsCountLabel.setText(" ");
@@ -335,6 +340,7 @@ public class DashboardView extends JPanel {
     allocationLegend.removeAll();
     allocationLegend.add(legendItem("-", null));
     allocationLegend.revalidate();
+    allocationLegend.repaint();
     holdingsModel.setRowCount(0);
     emptyHoldingsLabel.setText(LOGGED_OUT);
     holdingsCards.show(holdingsArea, EMPTY_CARD);
