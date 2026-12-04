@@ -102,7 +102,7 @@ public final class MarketHistoryImport {
   /** Validates the complete input before saving upserts by ticker and retrieval time. */
   static int importFile(DatabaseMarketDataCache cache, String source, Path file)
       throws IOException, SQLException {
-    String provider = source.strip();
+    String provider = source == null ? "" : source.strip();
     if (provider.isEmpty()
         || provider.equalsIgnoreCase(DatabaseMarketDataCache.ALPHA_VANTAGE)
         || provider.chars().anyMatch(Character::isISOControl)) {
@@ -111,7 +111,9 @@ public final class MarketHistoryImport {
     Map<String, Map<Instant, List<PricePoint>>> batches = new LinkedHashMap<>();
     int count = 0;
     try (BufferedReader input = Files.newBufferedReader(file)) {
-      if (!"ticker\ttrading_date\tclose\tretrieved_at".equals(input.readLine())) {
+      String header = input.readLine();
+      if (header == null
+          || !"ticker\ttrading_date\tclose\tretrieved_at".equals(header.replace("\uFEFF", ""))) {
         throw new IOException("Expected TSV header: ticker, trading_date, close, retrieved_at.");
       }
       String line;

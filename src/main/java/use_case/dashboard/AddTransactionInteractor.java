@@ -18,6 +18,8 @@ import use_case.PortfolioRepository;
  * failed price fetch (handled by falling back to the last traded price rather than failing).
  */
 public class AddTransactionInteractor implements AddTransactionInputBoundary {
+  private static final double QUANTITY_EPSILON = 1e-9;
+
   private final PortfolioRepository portfolioRepository;
   private final DashboardStockDataAccessInterface stockDataAccess;
   private final AddTransactionOutputBoundary presenter;
@@ -35,6 +37,10 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
   @Override
   public void execute(AddTransactionInputData inputData) {
     // 1. Check the simple input rules before touching any data.
+    if (inputData.getType() == null) {
+      presenter.prepareFailView("Select a transaction type.");
+      return;
+    }
     if (!Double.isFinite(inputData.getQuantity()) || inputData.getQuantity() <= 0) {
       presenter.prepareFailView("Quantity must be greater than 0.");
       return;
@@ -45,6 +51,11 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
     }
     if (inputData.getDate() == null) {
       presenter.prepareFailView("Please enter a trade date.");
+      return;
+    }
+    String username = inputData.getUsername() == null ? "" : inputData.getUsername().trim();
+    if (username.isEmpty()) {
+      presenter.prepareFailView("Please log in to add transactions.");
       return;
     }
 
@@ -62,7 +73,7 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
     Portfolio portfolio;
     // Both purchase entry points share this repository. Serialize their read-modify-save sequence.
     synchronized (portfolioRepository) {
-      portfolio = recordTrade(inputData, ticker, security);
+      portfolio = recordTrade(username, inputData, ticker, security);
     }
     if (portfolio == null) {
       return;
@@ -79,22 +90,21 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
 
   /** Loads, checks, and saves one trade while the caller owns the shared repository lock. */
   private Portfolio recordTrade(
-      AddTransactionInputData inputData, String ticker, Security security) {
+      String username, AddTransactionInputData inputData, String ticker, Security security) {
     Portfolio portfolio;
     try {
-      portfolio = portfolioRepository.findByOwner(inputData.getUsername());
+      portfolio = portfolioRepository.findByOwner(username);
     } catch (PortfolioDataAccessException e) {
       presenter.prepareFailView("Could not load your portfolio. Please try again.");
       return null;
     }
     if (portfolio == null) {
-      portfolio =
-          new Portfolio(UUID.randomUUID().toString(), inputData.getUsername(), "My Portfolio");
+      portfolio = new Portfolio(UUID.randomUUID().toString(), username, "My Portfolio");
     }
 
     // 4. A user cannot sell shares they do not own.
     if (inputData.getType() == TransactionType.SELL
-        && inputData.getQuantity() > portfolio.getQuantityOwned(ticker)) {
+        && inputData.getQuantity() > portfolio.getQuantityOwned(ticker) + QUANTITY_EPSILON) {
       presenter.prepareFailView(
           "Cannot sell "
               + formatQuantity(inputData.getQuantity())

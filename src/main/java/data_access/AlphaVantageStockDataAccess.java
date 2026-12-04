@@ -51,6 +51,9 @@ public final class AlphaVantageStockDataAccess
         PerformanceStockDataAccessInterface {
   private static final Duration CACHE_DURATION = Duration.ofHours(1);
   private static final Duration CLOSE_REFRESH = Duration.ofHours(18);
+  private static final Duration WEEKLY_REFRESH = Duration.ofDays(5);
+  private static final Duration LIVE_REQUEST_PACING = Duration.ofMillis(1150);
+  private static final Duration BURST_RETRY_WAIT = Duration.ofSeconds(2);
   private static final int COMPACT_DAILY_SESSIONS = 100;
   private static final int DAILY_LOOKBACK_DAYS = 140;
   private static final String RATE_LIMIT =
@@ -180,10 +183,7 @@ public final class AlphaVantageStockDataAccess
           (reason + " No saved prices are available for " + ticker + ".").strip());
     }
     DatabaseMarketDataCache.Overview previous = savedOverview(ticker);
-    String name =
-        previous == null
-            ? ""
-            : field(JsonParser.parseString(previous.payload).getAsJsonObject(), "Name");
+    String name = field(parseCachedOverview(previous), "Name");
     Security security =
         new Security(ticker, name.isBlank() ? ticker : name, inferAssetClass(ticker, name));
     List<PricePoint> points = new ArrayList<>();
@@ -204,6 +204,19 @@ public final class AlphaVantageStockDataAccess
         sourceNotice);
   }
 
+  /** Safely parses a cached overview payload, falling back to an empty JSON object if corrupt. */
+  private static JsonObject parseCachedOverview(DatabaseMarketDataCache.Overview overview) {
+    if (overview == null || overview.payload == null || overview.payload.isBlank()) {
+      return new JsonObject();
+    }
+    try {
+      JsonElement element = JsonParser.parseString(overview.payload);
+      return element.isJsonObject() ? element.getAsJsonObject() : new JsonObject();
+    } catch (JsonParseException | IllegalStateException failure) {
+      return new JsonObject();
+    }
+  }
+
   /** Maps Toronto aliases to the symbol used by both the provider and SQLite. */
   static String canonical(String ticker) {
     String symbol = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
@@ -221,9 +234,7 @@ public final class AlphaVantageStockDataAccess
         getMarketPrice(symbol);
         DatabaseMarketDataCache.Overview overview = savedOverview(symbol);
         String name =
-            overview == null
-                ? symbol
-                : field(JsonParser.parseString(overview.payload).getAsJsonObject(), "Name");
+            overview == null ? symbol : field(parseCachedOverview(overview), "Name");
         return new Security(ticker, name.isBlank() ? ticker : name, inferAssetClass(symbol, name));
       } catch (PriceUnavailableException failure) {
         return null;
@@ -266,7 +277,12 @@ public final class AlphaVantageStockDataAccess
         return new Price(best.getClose(), true);
       }
       try {
-        PricePoint online = fetchQuote(symbol);
+        // Fetch TIME_SERIES_DAILY once so Dashboard, Stock Lookup, Performance, and Rebalance
+        // share the same cached 100-day series instead of spending an extra GLOBAL_QUOTE call.
+        PricePoint online = lastPoint(fetchHistory(symbol, false));
+        if (online == null) {
+          online = fetchQuote(symbol);
+        }
         return new Price(online.getClose(), !online.getDate().isAfter(today.minusDays(4)));
       } catch (StockDataException failure) {
         if (!Thread.currentThread().isInterrupted()) {
@@ -497,6 +513,7 @@ public final class AlphaVantageStockDataAccess
             "https://www.alphavantage.co/query?function=CPI&interval=monthly&apikey="
                 + encode(apiKey));
     try {
+      recordApiRequest("CPI");
       JsonElement payload = JsonParser.parseString(source.fetch(uri));
       if (!payload.isJsonObject()) {
         throw new StockDataException(INVALID_DATA);
@@ -637,6 +654,7 @@ public final class AlphaVantageStockDataAccess
                 + "&apikey="
                 + encode(apiKey));
     try {
+      recordApiRequest(function);
       JsonElement payload = JsonParser.parseString(source.fetch(uri));
       if (!payload.isJsonObject()) {
         throw new StockDataException(INVALID_DATA);
@@ -662,13 +680,17 @@ public final class AlphaVantageStockDataAccess
       throws StockDataException {
     String information =
         (field(data, "Information") + " " + field(data, "Note")).toLowerCase(Locale.ROOT);
+    if (information.contains("per second")
+        || information.contains("spreading out")
+        || information.contains("call frequency")) {
+      throw new RateLimitException(BURST_RETRY_WAIT, RATE_LIMIT);
+    }
     if (data.has("Note")
         || information.contains("per day")
         || information.contains("daily limit")
         || information.contains("daily quota")
         || information.contains("rate limit")
-        || information.contains("requests per")
-        || information.contains("call frequency")) {
+        || information.contains("requests per")) {
       throw new RateLimitException(Duration.ofMinutes(1), RATE_LIMIT);
     }
     if (data.has("Information")) {
@@ -695,6 +717,16 @@ public final class AlphaVantageStockDataAccess
     retryAfterByFunction.put(function, clock.instant().plus(failure.wait));
   }
 
+  private void recordApiRequest(String function) {
+    if (database != null) {
+      try {
+        database.recordApiRequest(clock.instant(), function);
+      } catch (SQLException failure) {
+        // Usage telemetry must never block a live market data lookup.
+      }
+    }
+  }
+
   private List<PricePoint> savedPrices(
       String ticker, String interval, String provider, LocalDate start, LocalDate end) {
     if (provider.isEmpty()) {
@@ -713,10 +745,10 @@ public final class AlphaVantageStockDataAccess
   }
 
   private boolean freshPrice(String ticker, String interval) {
+    Duration refresh =
+        DatabaseMarketDataCache.WEEKLY.equals(interval) ? WEEKLY_REFRESH : CLOSE_REFRESH;
     try {
-      return clock
-          .instant()
-          .isBefore(database.lastPriceRetrieval(ticker, interval).plus(CLOSE_REFRESH));
+      return clock.instant().isBefore(database.lastPriceRetrieval(ticker, interval).plus(refresh));
     } catch (SQLException failure) {
       return false;
     }
@@ -784,13 +816,16 @@ public final class AlphaVantageStockDataAccess
     return URLEncoder.encode(text, StandardCharsets.UTF_8);
   }
 
-  /** Reuses a client across requests for the lifetime of the application. */
+  /** Reuses a client across requests and paces live calls for Alpha Vantage's 1 req/sec limit. */
   private static final class HttpResponseSource implements ResponseSource {
     private static final HttpClient CLIENT =
         HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    private static final RequestPacer PACER =
+        new RequestPacer(Clock.systemUTC(), LIVE_REQUEST_PACING, Thread::sleep);
 
     @Override
     public String fetch(URI uri) throws IOException, InterruptedException, StockDataException {
+      PACER.acquire();
       HttpRequest request =
           HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(12)).GET().build();
       HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
@@ -814,6 +849,37 @@ public final class AlphaVantageStockDataAccess
       } catch (NumberFormatException failure) {
         return 60;
       }
+    }
+  }
+
+  /** Enforces a minimum spacing between consecutive live HTTP requests. */
+  static final class RequestPacer {
+    @FunctionalInterface
+    interface Sleeper {
+      void sleepMillis(long millis) throws InterruptedException;
+    }
+
+    private final Clock clock;
+    private final Duration minInterval;
+    private final Sleeper sleeper;
+    private Instant nextAllowed = Instant.MIN;
+
+    RequestPacer(Clock clock, Duration minInterval, Sleeper sleeper) {
+      this.clock = clock;
+      this.minInterval = minInterval;
+      this.sleeper = sleeper;
+    }
+
+    synchronized void acquire() throws InterruptedException {
+      Instant now = clock.instant();
+      if (now.isBefore(nextAllowed)) {
+        long waitMillis = Duration.between(now, nextAllowed).toMillis();
+        if (waitMillis > 0) {
+          sleeper.sleepMillis(waitMillis);
+        }
+        now = clock.instant();
+      }
+      nextAllowed = now.plus(minInterval);
     }
   }
 

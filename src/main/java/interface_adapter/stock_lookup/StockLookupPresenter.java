@@ -24,6 +24,7 @@ public final class StockLookupPresenter implements StockLookupOutputBoundary {
     List<Double> closes = history.stream().map(PricePoint::getClose).collect(Collectors.toList());
     String firstDate = history.isEmpty() ? "" : history.get(0).getDate().toString();
     String lastDate = history.isEmpty() ? "" : history.get(history.size() - 1).getDate().toString();
+
     update(
         new StockLookupState(
             output.getTicker(),

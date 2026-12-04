@@ -43,6 +43,9 @@ public class Pbkdf2PasswordHasher implements PasswordHasher {
 
   @Override
   public String hash(String rawPassword) {
+    if (rawPassword == null) {
+      throw new IllegalArgumentException("Password must not be null.");
+    }
     byte[] salt = new byte[SALT_BYTES];
     random.nextBytes(salt);
     byte[] hash = derive(rawPassword, salt, iterations);
@@ -62,7 +65,7 @@ public class Pbkdf2PasswordHasher implements PasswordHasher {
     if (rawPassword == null || passwordHash == null) {
       return false;
     }
-    String[] parts = passwordHash.split("\\$");
+    String[] parts = passwordHash.split("\\$", -1);
     if (parts.length != 4 || !PREFIX.equals(parts[0])) {
       return false;
     }

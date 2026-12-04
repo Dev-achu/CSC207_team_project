@@ -106,8 +106,10 @@ class ReturnChart extends JPanel {
     double max = 0;
     for (List<Double> series : List.of(portfolio, benchmark, inflation)) {
       for (double value : series) {
-        min = Math.min(min, value);
-        max = Math.max(max, value);
+        if (Double.isFinite(value)) {
+          min = Math.min(min, value);
+          max = Math.max(max, value);
+        }
       }
     }
     double step = niceStep((max - min) / TICKS);
@@ -120,18 +122,24 @@ class ReturnChart extends JPanel {
     // Horizontal grid lines with percent labels.
     for (double value = min; value <= max + step / 2; value += step) {
       int y = toY(value, min, max, plotHeight);
+      double displayValue = Math.abs(value) < 1e-9 ? 0.0 : value;
       g2.setColor(Math.abs(value) < step / 2 ? AppStyle.FIELD_BORDER : AppStyle.CARD_BORDER);
       g2.drawLine(LEFT, y, LEFT + plotWidth, y);
-      String label = String.format(Locale.CANADA, "%.0f%%", value);
-      if (step < 1) {
-        label = String.format(Locale.CANADA, "%.1f%%", value);
+      String label;
+      if (step < 0.1) {
+        label = String.format(Locale.CANADA, "%.2f%%", displayValue);
+      } else if (step < 1) {
+        label = String.format(Locale.CANADA, "%.1f%%", displayValue);
+      } else {
+        label = String.format(Locale.CANADA, "%.0f%%", displayValue);
       }
       g2.setColor(AppStyle.MUTED);
       g2.drawString(label, LEFT - 8 - metrics.stringWidth(label), y + metrics.getAscent() / 2 - 1);
     }
 
-    // Date labels: first, middle and last point.
-    int[] labelled = {0, dates.size() / 2, dates.size() - 1};
+    // Date labels: first and last point (plus middle when there are at least 3 points).
+    int[] labelled =
+        dates.size() == 2 ? new int[] {0, 1} : new int[] {0, dates.size() / 2, dates.size() - 1};
     for (int index : labelled) {
       String label = dates.get(index);
       int x = toX(index, plotWidth);

@@ -5,6 +5,8 @@ package entity;
  * Holdings are derived from a portfolio's transactions.
  */
 public class Holding {
+  static final double QUANTITY_EPSILON = 1e-9;
+
   private final Security security;
   private double quantity;
   private double averageCost;
@@ -39,11 +41,14 @@ public class Holding {
    * @throws IllegalArgumentException if more shares are sold than are held
    */
   void removeShares(double soldQuantity) {
-    if (soldQuantity > quantity) {
+    if (soldQuantity > quantity + QUANTITY_EPSILON) {
       throw new IllegalArgumentException(
           "Cannot sell more " + security.getTicker() + " than is owned.");
     }
-    quantity = quantity - soldQuantity;
+    quantity = Math.max(0.0, quantity - soldQuantity);
+    if (quantity <= QUANTITY_EPSILON) {
+      quantity = 0.0;
+    }
   }
 
   /**

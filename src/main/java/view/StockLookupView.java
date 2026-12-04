@@ -51,7 +51,7 @@ public final class StockLookupView extends JPanel {
   private final JTextField dateField = new JTextField();
 
   private StockLookupState currentResult;
-  private LoggedInState purchaseSession;
+  private volatile LoggedInState purchaseSession;
   private boolean busy;
 
   /** Builds the screen and runs a callback whenever a purchase is recorded. */
@@ -106,6 +106,7 @@ public final class StockLookupView extends JPanel {
         event ->
             SwingUtilities.invokeLater(
                 () -> {
+                  purchaseSession = null;
                   updateUserLabel(session.getState());
                   purchaseForm.setVisible(false);
                   holdings.setText("");
@@ -128,8 +129,7 @@ public final class StockLookupView extends JPanel {
     JLabel title = new JLabel("Stock Lookup");
     title.setFont(AppStyle.TITLE);
     title.setForeground(AppStyle.TEXT);
-    JLabel subtitle =
-        new JLabel("Search a ticker to see its latest close and price history");
+    JLabel subtitle = new JLabel("Search a ticker to see its latest close and price history");
     subtitle.setFont(AppStyle.BASE);
     subtitle.setForeground(AppStyle.MUTED);
     userLabel.setFont(AppStyle.BASE);

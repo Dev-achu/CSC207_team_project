@@ -17,11 +17,19 @@ public final class PortfolioQuoteCurrency {
 
   /** Recognizes Toronto aliases and keeps other exchange suffixes separate from US quotes. */
   public static boolean mixesMarkets(Stream<String> tickers) {
-    return tickers.map(PortfolioQuoteCurrency::market).collect(Collectors.toSet()).size() > 1;
+    if (tickers == null) {
+      return false;
+    }
+    return tickers
+            .filter(ticker -> ticker != null && !ticker.isBlank())
+            .map(PortfolioQuoteCurrency::market)
+            .collect(Collectors.toSet())
+            .size()
+        > 1;
   }
 
   private static String market(String ticker) {
-    String symbol = ticker.toUpperCase(Locale.ROOT);
+    String symbol = ticker.strip().toUpperCase(Locale.ROOT);
     if (symbol.equals("XIU")
         || symbol.endsWith(".TO")
         || symbol.endsWith(".TRT")
