@@ -31,6 +31,7 @@ class AddTransactionInteractorTest {
     private final Map<String, Security> securities = new HashMap<>();
     private final Map<String, Double> prices = new HashMap<>();
     private final Set<String> failingTickers = new HashSet<>();
+    private String lookupFailure;
 
     void add(Security security, double price) {
       securities.put(security.getTicker(), security);
@@ -38,7 +39,10 @@ class AddTransactionInteractorTest {
     }
 
     @Override
-    public Security findSecurity(String ticker) {
+    public Security findSecurity(String ticker) throws PriceUnavailableException {
+      if (lookupFailure != null) {
+        throw new PriceUnavailableException(lookupFailure);
+      }
       return securities.get(ticker);
     }
 
@@ -119,6 +123,19 @@ class AddTransactionInteractorTest {
 
     assertNull(presenter.successData);
     assertEquals("Unknown ticker: ZZZZ", presenter.failMessage);
+    assertNull(repository.findByOwner("ryan"));
+  }
+
+  @Test
+  void lookupFailureShowsTheRealReasonInsteadOfUnknownTicker() {
+    stockData.lookupFailure = "Alpha Vantage's daily request limit was reached.";
+
+    RecordingPresenter presenter = run("ZAG.TRT", TransactionType.BUY, 5, 200);
+
+    assertNull(presenter.successData);
+    assertEquals(
+        "Could not check ZAG.TRT right now. Alpha Vantage's daily request limit was reached.",
+        presenter.failMessage);
     assertNull(repository.findByOwner("ryan"));
   }
 

@@ -3,6 +3,7 @@ package data_access;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import use_case.dashboard.AddTransactionInteractor;
+import use_case.dashboard.PriceUnavailableException;
 import use_case.performance.PerformanceStockDataAccessInterface;
 import use_case.stock_lookup.StockDataException;
 import use_case.stock_lookup.StockLookupDataAccessInterface;
@@ -178,6 +180,25 @@ class AlphaVantageStockDataAccessTest {
         assertThrows(StockDataException.class, () -> dataAccess.lookup("UNKNOWN"));
 
     assertEquals("Ticker not found: UNKNOWN.", failure.getMessage());
+  }
+
+  @Test
+  void findSecurityReturnsNullOnlyWhenTheTickerDoesNotExist() throws Exception {
+    AlphaVantageStockDataAccess dataAccess = dataAccess(uri -> "{\"Global Quote\":{}}");
+
+    assertNull(dataAccess.findSecurity("UNKNOWN"));
+  }
+
+  @Test
+  void findSecurityReportsTheRateLimitInsteadOfAnUnknownTicker() {
+    AlphaVantageStockDataAccess dataAccess =
+        dataAccess(
+            uri -> "{\"Information\":\"Our standard API rate limit is 25 requests per day.\"}");
+
+    PriceUnavailableException failure =
+        assertThrows(PriceUnavailableException.class, () -> dataAccess.findSecurity("ZAG.TRT"));
+
+    assertTrue(failure.getMessage().contains("request limit"));
   }
 
   @Test

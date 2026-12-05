@@ -53,7 +53,15 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
         inputData.getTicker() == null
             ? ""
             : inputData.getTicker().strip().toUpperCase(java.util.Locale.ROOT);
-    Security security = stockDataAccess.findSecurity(ticker);
+    Security security;
+    try {
+      security = stockDataAccess.findSecurity(ticker);
+    } catch (PriceUnavailableException failure) {
+      // The ticker may be fine; the data source just could not answer (e.g. API limit reached).
+      presenter.prepareFailView(
+          "Could not check " + ticker + " right now. " + failure.getMessage());
+      return;
+    }
     if (security == null) {
       presenter.prepareFailView("Unknown ticker: " + ticker);
       return;
