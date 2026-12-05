@@ -12,6 +12,7 @@ public final class SessionTask {
   private final LoggedInViewModel session;
   private boolean background;
   private volatile LoggedInState owner;
+  private long activeRunId;
 
   /** Creates a new {@code SessionTask}. */
   public SessionTask(LoggedInViewModel session) {
@@ -49,7 +50,12 @@ public final class SessionTask {
       operation.run();
       return;
     }
-    owner = session.getState();
+    if (owner != null) {
+      return;
+    }
+    final LoggedInState startedBy = session.getState();
+    final long runId = ++activeRunId;
+    owner = startedBy;
     busy.accept(true);
     new SwingWorker<Void, Void>() {
       @Override
@@ -64,12 +70,18 @@ public final class SessionTask {
           get();
         } catch (InterruptedException interrupted) {
           Thread.currentThread().interrupt();
-          publishForOwner(failure);
+          if (startedBy == session.getState()) {
+            failure.run();
+          }
         } catch (ExecutionException exception) {
-          publishForOwner(failure);
+          if (startedBy == session.getState()) {
+            failure.run();
+          }
         } finally {
-          owner = null;
-          busy.accept(false);
+          if (activeRunId == runId) {
+            owner = null;
+            busy.accept(false);
+          }
         }
       }
     }.execute();

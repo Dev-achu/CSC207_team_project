@@ -64,6 +64,9 @@ public class FilePortfolioRepository implements PortfolioRepository {
 
   @Override
   public void save(Portfolio portfolio) {
+    if (portfolio == null) {
+      throw new PortfolioDataAccessException("Cannot save a null portfolio.");
+    }
     Map<String, Portfolio> portfolios = portfolios();
     portfolios.put(portfolio.getOwnerUsername(), portfolio);
     try {
@@ -92,6 +95,9 @@ public class FilePortfolioRepository implements PortfolioRepository {
       List<PortfolioRecord> records = gson.fromJson(reader, RECORD_LIST);
       if (records != null) {
         for (PortfolioRecord record : records) {
+          if (record == null) {
+            throw new IllegalArgumentException("Stored portfolio list contains a null record.");
+          }
           Portfolio portfolio = record.toPortfolio();
           portfolios.put(portfolio.getOwnerUsername(), portfolio);
         }
@@ -154,6 +160,9 @@ public class FilePortfolioRepository implements PortfolioRepository {
       Portfolio portfolio = new Portfolio(id, ownerUsername, name);
       if (transactions != null) {
         for (TransactionRecord record : transactions) {
+          if (record == null) {
+            throw new IllegalArgumentException("Stored transaction list contains a null record.");
+          }
           portfolio.addTransaction(record.toTransaction());
         }
       }

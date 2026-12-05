@@ -91,6 +91,7 @@ public class RebalanceView extends JPanel {
   private static final String LOGGED_OUT = "Log in to plan a rebalance of your portfolio.";
 
   private final RebalanceController controller;
+  private final RebalanceViewModel viewModel;
   private final LoggedInViewModel loggedInViewModel;
   private final SessionTask marketTask;
 
@@ -143,6 +144,7 @@ public class RebalanceView extends JPanel {
       LoggedInViewModel loggedInViewModel) {
     super(new BorderLayout());
     this.controller = controller;
+    this.viewModel = viewModel;
     this.loggedInViewModel = loggedInViewModel;
     marketTask = new SessionTask(loggedInViewModel);
 
@@ -174,7 +176,11 @@ public class RebalanceView extends JPanel {
     add(resultArea, BorderLayout.CENTER);
 
     planButton.addActionListener(e -> plan());
-    resetButton.addActionListener(e -> resetForm());
+    resetButton.addActionListener(
+        e -> {
+          resetForm();
+          hideBanner();
+        });
     DocumentListener totalUpdater =
         new DocumentListener() {
           @Override
@@ -250,6 +256,13 @@ public class RebalanceView extends JPanel {
 
   /** Clears old results when someone logs in or out. */
   private void sessionChanged(LoggedInState session) {
+    viewModel.setState(new RebalanceState());
+    shownDriftRows = new ArrayList<>();
+    driftModel.setRowCount(0);
+    classTradeModel.setRowCount(0);
+    holdingTradeModel.setRowCount(0);
+    warningLabel.setText(" ");
+    warningLabel.setVisible(false);
     resetForm();
     hideBanner();
     if (session.isLoggedIn()) {
@@ -265,6 +278,7 @@ public class RebalanceView extends JPanel {
   /** Shows the running total of the targets, so the user can see when they reach 100%. */
   private void updateTotal() {
     double sum = 0;
+    boolean hasNegative = false;
     for (JTextField field : targetFields) {
       String text = cleanNumber(field.getText());
       if (text.isEmpty()) {
@@ -276,7 +290,17 @@ public class RebalanceView extends JPanel {
         totalLabel.setForeground(AppStyle.ERROR_TEXT);
         return;
       }
+      if (value < 0) {
+        hasNegative = true;
+      }
       sum += value;
+    }
+    if (hasNegative) {
+      totalLabel.setText(
+          String.format(
+              Locale.CANADA, "Total: %s%% (targets cannot be negative)", formatNumber(sum)));
+      totalLabel.setForeground(AppStyle.ERROR_TEXT);
+      return;
     }
     boolean complete = Math.abs(sum - 100) <= 0.01;
     totalLabel.setText(
@@ -712,7 +736,8 @@ public class RebalanceView extends JPanel {
     if (Math.abs(value - Math.rint(value)) < 1e-9) {
       return String.valueOf((long) Math.rint(value));
     }
-    return String.format(Locale.ROOT, "%.2f", value).replaceAll("0+$", "");
+    String formatted = String.format(Locale.ROOT, "%.2f", value).replaceAll("0+$", "");
+    return formatted.endsWith(".") ? formatted.substring(0, formatted.length() - 1) : formatted;
   }
 
   private static void onEdt(Runnable update) {

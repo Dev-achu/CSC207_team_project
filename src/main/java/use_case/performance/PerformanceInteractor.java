@@ -10,8 +10,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import use_case.InflationDataGateway;
 import use_case.PortfolioRepository;
 
@@ -67,10 +69,8 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
       presenter.prepareFailView("Portfolio has no history in the selected date range.");
       return;
     }
-    if (use_case.PortfolioQuoteCurrency.mixesMarkets(
-        portfolio.getTransactions().stream()
-            .filter(trade -> !trade.getDate().isAfter(endDate))
-            .map(trade -> trade.getSecurity().getTicker()))) {
+    Set<String> activeTickers = activeTickersInRange(portfolio, startDate, endDate);
+    if (use_case.PortfolioQuoteCurrency.mixesMarkets(activeTickers.stream())) {
       presenter.prepareFailView(use_case.PortfolioQuoteCurrency.MIXED_MARKETS);
       return;
     }
@@ -88,9 +88,9 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
       return;
     }
 
-    // 4. Load price history for all securities held or traded up to endDate.
+    // 4. Load price history for all securities active during [startDate, endDate].
     Map<String, List<PricePoint>> securityPrices =
-        loadSecurityPriceHistories(portfolio, startDate, endDate);
+        loadSecurityPriceHistories(activeTickers, startDate, endDate);
     if (stockDataAccess.requiresCoverageCheck()) {
       if (hasIncompleteTradingRange(benchmark.getSeries(), startDate, endDate)) {
         presenter.prepareFailView(
@@ -99,13 +99,12 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
       }
       Map<String, LocalDate> firstTradeDates = new HashMap<>();
       for (Transaction trade : portfolio.getTransactions()) {
-        if (trade.getDate().isAfter(endDate)) {
+        String ticker = trade.getSecurity().getTicker();
+        if (!activeTickers.contains(ticker) || trade.getDate().isAfter(endDate)) {
           continue;
         }
         firstTradeDates.merge(
-            trade.getSecurity().getTicker(),
-            trade.getDate(),
-            (first, next) -> first.isBefore(next) ? first : next);
+            ticker, trade.getDate(), (first, next) -> first.isBefore(next) ? first : next);
       }
       for (Map.Entry<String, LocalDate> trade : firstTradeDates.entrySet()) {
         LocalDate firstRequiredDay =
@@ -199,22 +198,34 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
     return false;
   }
 
-  private Map<String, List<PricePoint>> loadSecurityPriceHistories(
+  /** Returns tickers held at {@code startDate} or traded during {@code [startDate, endDate]}. */
+  private Set<String> activeTickersInRange(
       Portfolio portfolio, LocalDate startDate, LocalDate endDate) {
-    Map<String, List<PricePoint>> histories = new HashMap<>();
-    for (Transaction t : portfolio.getTransactions()) {
-      if (!t.getDate().isAfter(endDate)) {
-        String ticker = t.getSecurity().getTicker();
-        if (!histories.containsKey(ticker)) {
-          List<PricePoint> raw = stockDataAccess.getPriceHistory(ticker, startDate, endDate);
-          List<PricePoint> sorted = new ArrayList<>();
-          if (raw != null) {
-            sorted.addAll(raw);
-            sorted.sort(Comparator.comparing(PricePoint::getDate));
-          }
-          histories.put(ticker, sorted);
-        }
+    Set<String> active = new LinkedHashSet<>();
+    for (Map.Entry<String, Double> entry : getQuantitiesAt(portfolio, startDate).entrySet()) {
+      if (entry.getValue() > 0) {
+        active.add(entry.getKey());
       }
+    }
+    for (Transaction t : portfolio.getTransactions()) {
+      if (!t.getDate().isBefore(startDate) && !t.getDate().isAfter(endDate)) {
+        active.add(t.getSecurity().getTicker());
+      }
+    }
+    return active;
+  }
+
+  private Map<String, List<PricePoint>> loadSecurityPriceHistories(
+      Set<String> activeTickers, LocalDate startDate, LocalDate endDate) {
+    Map<String, List<PricePoint>> histories = new HashMap<>();
+    for (String ticker : activeTickers) {
+      List<PricePoint> raw = stockDataAccess.getPriceHistory(ticker, startDate, endDate);
+      List<PricePoint> sorted = new ArrayList<>();
+      if (raw != null) {
+        sorted.addAll(raw);
+        sorted.sort(Comparator.comparing(PricePoint::getDate));
+      }
+      histories.put(ticker, sorted);
     }
     return histories;
   }
@@ -267,16 +278,25 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
   }
 
   private Map<String, Double> getQuantitiesAt(Portfolio portfolio, LocalDate date) {
-    Map<String, Double> quantities = new LinkedHashMap<>();
+    List<Transaction> chronologically = new ArrayList<>();
     for (Transaction t : portfolio.getTransactions()) {
       if (!t.getDate().isAfter(date)) {
-        String ticker = t.getSecurity().getTicker();
-        double current = quantities.getOrDefault(ticker, 0.0);
-        if (t.getType() == TransactionType.BUY) {
-          quantities.put(ticker, current + t.getQuantity());
-        } else {
-          quantities.put(ticker, Math.max(0.0, current - t.getQuantity()));
-        }
+        chronologically.add(t);
+      }
+    }
+    // Replay in chronological order with BUY before SELL on the same date.
+    chronologically.sort(
+        Comparator.comparing(Transaction::getDate)
+            .thenComparingInt(t -> t.getType() == TransactionType.BUY ? 0 : 1));
+    Map<String, Double> quantities = new LinkedHashMap<>();
+    for (Transaction t : chronologically) {
+      String ticker = t.getSecurity().getTicker();
+      double current = quantities.getOrDefault(ticker, 0.0);
+      if (t.getType() == TransactionType.BUY) {
+        quantities.put(ticker, current + t.getQuantity());
+      } else {
+        double remaining = current - t.getQuantity();
+        quantities.put(ticker, remaining <= 1e-9 ? 0.0 : remaining);
       }
     }
     return quantities;
@@ -299,16 +319,22 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
       }
       return chosen.getClose();
     }
-    // Fallback to the latest transaction price on or before the given date.
-    Transaction chosen = null;
+    // Fallback to the latest transaction price on or before the given date, or earliest after it.
+    Transaction onOrBefore = null;
+    Transaction earliestAfter = null;
     for (Transaction t : portfolio.getTransactions()) {
-      if (t.getSecurity().getTicker().equals(ticker)) {
-        if (chosen == null
-            || (!t.getDate().isAfter(date) && !t.getDate().isBefore(chosen.getDate()))) {
-          chosen = t;
+      if (!t.getSecurity().getTicker().equals(ticker)) {
+        continue;
+      }
+      if (!t.getDate().isAfter(date)) {
+        if (onOrBefore == null || !t.getDate().isBefore(onOrBefore.getDate())) {
+          onOrBefore = t;
         }
+      } else if (earliestAfter == null || t.getDate().isBefore(earliestAfter.getDate())) {
+        earliestAfter = t;
       }
     }
+    Transaction chosen = onOrBefore != null ? onOrBefore : earliestAfter;
     return chosen == null ? 0 : chosen.getPrice();
   }
 

@@ -19,9 +19,6 @@ import entity.TransactionType;
 import interface_adapter.dashboard.AddTransactionController;
 import interface_adapter.dashboard.DashboardPresenter;
 import interface_adapter.dashboard.DashboardViewModel;
-import interface_adapter.stock_lookup.StockLookupPresenter;
-import interface_adapter.stock_lookup.StockLookupState;
-import interface_adapter.stock_lookup.StockLookupViewModel;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Clock;
@@ -42,8 +39,6 @@ import use_case.dashboard.PriceUnavailableException;
 import use_case.performance.PerformanceStockDataAccessInterface;
 import use_case.stock_lookup.StockDataException;
 import use_case.stock_lookup.StockLookupDataAccessInterface;
-import use_case.stock_lookup.StockLookupInputData;
-import use_case.stock_lookup.StockLookupInteractor;
 
 /** Tests stock lookup, dashboard quotes, and performance history with stubbed API responses. */
 class AlphaVantageStockDataAccessTest {
@@ -53,9 +48,6 @@ class AlphaVantageStockDataAccessTest {
   private static final String DAILY =
       "{\"Time Series (Daily)\":{\"2026-01-06\":{\"4. close\":\"191.25\"},"
           + "\"2026-01-05\":{\"4. close\":\"190.00\"}}}";
-  private static final String OVERVIEW =
-      "{\"Name\":\"Apple Inc.\",\"PERatio\":\"25.4\","
-          + "\"52WeekLow\":\"None\",\"52WeekHigh\":\"220.00\"}";
 
   /**
    * Checks that lookup results can supply dashboard quotes and performance history without extra
@@ -75,23 +67,20 @@ class AlphaVantageStockDataAccessTest {
             });
 
     StockLookupDataAccessInterface.Result result = dataAccess.lookup("AAPL");
-    assertEquals("Apple Inc.", result.getSnapshot().getQuote().getSecurity().getName());
+    assertEquals("AAPL", result.getSnapshot().getQuote().getSecurity().getName());
     assertEquals(191.25, result.getSnapshot().getQuote().getClose());
     assertEquals(LocalDate.of(2026, 1, 5), result.getSnapshot().getHistory().get(0).getDate());
-    assertEquals(25.4, result.getSnapshot().getMetrics().getPriceToEarnings().orElseThrow());
-    assertFalse(result.getSnapshot().getMetrics().getWeek52Low().isPresent());
-    assertEquals(220.0, result.getSnapshot().getMetrics().getWeek52High().orElseThrow());
 
     dataAccess.lookup("AAPL");
     Security security = dataAccess.findSecurity("AAPL");
     assertNotNull(security);
-    assertEquals("Apple Inc.", security.getName());
+    assertEquals("AAPL", security.getName());
     assertEquals(191.25, dataAccess.getCurrentPrice("AAPL"));
     LocalDate day = LocalDate.of(2026, 1, 5);
     List<PricePoint> prices = dataAccess.getPriceHistory("AAPL", day, day);
     assertEquals(1, prices.size());
     assertEquals(190.0, prices.get(0).getClose());
-    assertEquals(3, requests.size());
+    assertEquals(2, requests.size());
     assertTrue(requests.get(0).toString().contains("function=GLOBAL_QUOTE&symbol=AAPL"));
   }
 
@@ -121,55 +110,6 @@ class AlphaVantageStockDataAccessTest {
     assertEquals(1, requests.size());
     assertTrue(
         requests.get(0).getQuery().startsWith("function=TIME_SERIES_WEEKLY&symbol=XIU.TRT&"));
-  }
-
-  @Test
-  void emptyOverviewStillReturnsQuoteAndHistory() throws Exception {
-    AlphaVantageStockDataAccess dataAccess =
-        dataAccess(uri -> uri.getQuery().contains("function=OVERVIEW") ? "{}" : response(uri));
-
-    StockLookupDataAccessInterface.Result result = dataAccess.lookup("AAPL");
-
-    assertEquals(2, result.getSnapshot().getHistory().size());
-    assertFalse(result.getSnapshot().getMetrics().getPriceToEarnings().isPresent());
-  }
-
-  /**
-   * Checks that an overview outage leaves the price data visible and the warning survives a cache
-   * hit.
-   */
-  @Test
-  void failedOverviewStillDisplaysQuoteHistoryAndWarning() {
-    AlphaVantageStockDataAccess dataAccess =
-        dataAccess(
-            uri -> {
-              if (uri.getQuery().contains("function=OVERVIEW")) {
-                throw new IOException("offline");
-              }
-              return response(uri);
-            });
-    StockLookupViewModel viewModel = new StockLookupViewModel();
-    StockLookupInteractor interactor =
-        new StockLookupInteractor(dataAccess, new StockLookupPresenter(viewModel));
-    StockLookupInputData input = new StockLookupInputData("AAPL");
-
-    interactor.execute(input);
-
-    StockLookupState state = viewModel.getState();
-    assertTrue(state.hasResult());
-    assertEquals(191.25, state.getPrice());
-    assertEquals(List.of(190.0, 191.25), state.getCloses());
-    assertEquals(
-        "P/E: Unavailable     52-week low: Unavailable     52-week high: Unavailable",
-        state.getMetrics());
-    assertEquals(
-        "Fundamentals are unavailable. Could not reach Alpha Vantage. "
-            + "Check your connection and try again.",
-        state.getStatus());
-
-    interactor.execute(input);
-
-    assertEquals(state.getStatus(), viewModel.getState().getStatus());
   }
 
   @Test
@@ -312,19 +252,6 @@ class AlphaVantageStockDataAccessTest {
     assertTrue(requests.get(1).getQuery().startsWith("function=TIME_SERIES_WEEKLY"));
   }
 
-  /** Checks that a provider response with only a company name still gets a fundamentals warning. */
-  @Test
-  void overviewWithANameButNoValidMetricsReportsWarning() throws Exception {
-    AlphaVantageStockDataAccess dataAccess =
-        dataAccess(
-            uri ->
-                uri.getQuery().contains("function=OVERVIEW")
-                    ? "{\"Name\":\"Apple Inc.\",\"PERatio\":\"None\"}"
-                    : response(uri));
-
-    assertTrue(dataAccess.lookup("AAPL").getFundamentalsWarning().contains("unavailable"));
-  }
-
   @Test
   void missingApiKeyNeverSendsARequest() {
     AlphaVantageStockDataAccess dataAccess =
@@ -412,14 +339,14 @@ class AlphaVantageStockDataAccessTest {
 
     clock.now = clock.now.plus(Duration.ofMinutes(59));
     assertSame(first, dataAccess.lookup("AAPL").getSnapshot());
-    assertEquals(6, requests.size());
+    assertEquals(4, requests.size());
     assertTrue(requests.get(0).getRawQuery().endsWith("apikey=test%26key"));
 
     clock.now = clock.now.plus(Duration.ofMinutes(1));
     StockLookupDataAccessInterface.Result refreshed = dataAccess.lookup("AAPL");
     assertEquals(200.0, refreshed.getSnapshot().getQuote().getClose());
     assertTrue(refreshed.getCacheReason().isEmpty());
-    assertEquals(9, requests.size());
+    assertEquals(6, requests.size());
   }
 
   @Test
@@ -453,7 +380,7 @@ class AlphaVantageStockDataAccessTest {
     assertEquals(2.0, portfolio.getQuantityOwned("AAPL"));
     assertEquals("$382.50", dashboard.getState().getTotalValue());
     assertTrue(dashboard.getState().getError().isEmpty());
-    assertEquals(3, requests.size());
+    assertEquals(2, requests.size());
   }
 
   @Test
@@ -489,8 +416,6 @@ class AlphaVantageStockDataAccessTest {
         return QUOTE;
       case "function=TIME_SERIES_DAILY":
         return DAILY;
-      case "function=OVERVIEW":
-        return OVERVIEW;
       default:
         throw new AssertionError("Unexpected function: " + function);
     }

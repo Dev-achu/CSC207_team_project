@@ -63,6 +63,7 @@ public class PerformanceView extends JPanel {
   private static final String LOGGED_OUT = "Log in to compare your portfolio's performance.";
 
   private final PerformanceController controller;
+  private final PerformanceViewModel viewModel;
   private final LoggedInViewModel loggedInViewModel;
   private final SessionTask marketTask;
 
@@ -104,6 +105,7 @@ public class PerformanceView extends JPanel {
       LoggedInViewModel loggedInViewModel) {
     super(new BorderLayout());
     this.controller = controller;
+    this.viewModel = viewModel;
     this.loggedInViewModel = loggedInViewModel;
     marketTask = new SessionTask(loggedInViewModel);
 
@@ -179,6 +181,7 @@ public class PerformanceView extends JPanel {
 
   /** Clears old results when someone logs in or out. */
   private void sessionChanged(LoggedInState session) {
+    viewModel.setState(new PerformanceState());
     resetForm();
     hideBanner();
     chart.clear();
@@ -250,7 +253,8 @@ public class PerformanceView extends JPanel {
   private void resetForm() {
     LocalDate today = LocalDate.now();
     benchmarkBox.setSelectedIndex(0);
-    startField.setText(today.minusYears(1).toString());
+    // Default to 3 months so comparisons reuse cached daily closes without extra weekly calls.
+    startField.setText(today.minusMonths(3).toString());
     endField.setText(today.toString());
   }
 

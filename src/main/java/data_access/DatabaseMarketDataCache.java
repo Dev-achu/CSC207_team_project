@@ -35,6 +35,9 @@ public final class DatabaseMarketDataCache {
       schema.execute(
           "CREATE TABLE IF NOT EXISTS market_overview (ticker TEXT PRIMARY KEY,"
               + " payload TEXT NOT NULL, retrieved_ms INTEGER NOT NULL)");
+      schema.execute(
+          "CREATE TABLE IF NOT EXISTS api_requests ("
+              + "requested_ms INTEGER NOT NULL, function_name TEXT NOT NULL)");
       return connection;
     } catch (SQLException failure) {
       connection.close();
@@ -157,6 +160,31 @@ public final class DatabaseMarketDataCache {
         return row.next()
             ? new Overview(row.getString(1), Instant.ofEpochMilli(row.getLong(2)))
             : null;
+      }
+    }
+  }
+
+  /** Records a live provider request timestamp so daily usage survives restarts. */
+  void recordApiRequest(Instant requestedAt, String function) throws SQLException {
+    try (Connection connection = open();
+        PreparedStatement insert =
+            connection.prepareStatement(
+                "INSERT INTO api_requests (requested_ms, function_name) VALUES (?, ?)")) {
+      insert.setLong(1, requestedAt.toEpochMilli());
+      insert.setString(2, function);
+      insert.executeUpdate();
+    }
+  }
+
+  /** Counts live provider requests sent on or after {@code since}. */
+  int apiRequestsSince(Instant since) throws SQLException {
+    try (Connection connection = open();
+        PreparedStatement select =
+            connection.prepareStatement(
+                "SELECT COUNT(*) FROM api_requests WHERE requested_ms >= ?")) {
+      select.setLong(1, since.toEpochMilli());
+      try (ResultSet row = select.executeQuery()) {
+        return row.next() ? row.getInt(1) : 0;
       }
     }
   }

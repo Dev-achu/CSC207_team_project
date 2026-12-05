@@ -56,7 +56,7 @@ public class FileUserRepository implements UserRepository {
     }
     String wanted = username.trim();
     for (User user : users().values()) {
-      if (user.getUsername().equals(wanted)) {
+      if (user.getUsername().equalsIgnoreCase(wanted)) {
         return user;
       }
     }
@@ -70,9 +70,18 @@ public class FileUserRepository implements UserRepository {
 
   @Override
   public void save(User user) {
+    if (user == null) {
+      throw new UserDataAccessException("Cannot save a null user.");
+    }
     Map<String, User> users = users();
     users.put(user.getId(), user);
-    write(users);
+    try {
+      write(users);
+    } catch (UserDataAccessException e) {
+      // Forget unsaved changes so subsequent reads match what is on disk.
+      usersById = null;
+      throw e;
+    }
   }
 
   /** Returns the cached users, loading them from the file the first time. */
@@ -92,6 +101,9 @@ public class FileUserRepository implements UserRepository {
       List<UserRecord> records = gson.fromJson(reader, RECORD_LIST);
       if (records != null) {
         for (UserRecord record : records) {
+          if (record == null) {
+            throw new IllegalArgumentException("Stored user list contains a null record.");
+          }
           // The User constructor rejects missing fields.
           User user = new User(record.id, record.username, record.passwordHash);
           users.put(user.getId(), user);
