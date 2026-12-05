@@ -1,5 +1,6 @@
 package view.account;
 
+import java.awt.BorderLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -8,6 +9,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import view.common.AppStyle;
 import view.common.CardPanel;
 
@@ -56,6 +58,42 @@ final class AccountForm extends JPanel {
     AppStyle.styleField(field);
     addRow(label, 6);
     addRow(field, 14);
+  }
+
+  /**
+   * Adds a password field with a show/hide toggle button and an optional muted helper hint below.
+   */
+  void addPasswordField(String caption, JPasswordField field, String hint) {
+    JLabel label = AppStyle.caption(caption);
+    label.setLabelFor(field);
+    AppStyle.styleField(field);
+
+    char defaultEcho = field.getEchoChar();
+    JButton toggle = AppStyle.chipButton("Show");
+    toggle.setToolTipText("Show or hide password");
+    toggle.setFocusable(true);
+    toggle.addActionListener(
+        e -> {
+          boolean revealing = field.getEchoChar() != (char) 0;
+          field.setEchoChar(revealing ? (char) 0 : defaultEcho);
+          toggle.setText(revealing ? "Hide" : "Show");
+        });
+
+    JPanel row = new JPanel(new BorderLayout(8, 0));
+    row.setOpaque(false);
+    row.add(field, BorderLayout.CENTER);
+    row.add(toggle, BorderLayout.EAST);
+
+    addRow(label, 6);
+    if (hint != null && !hint.isEmpty()) {
+      addRow(row, 4);
+      JLabel hintLabel = new JLabel(hint);
+      hintLabel.setFont(AppStyle.SMALL);
+      hintLabel.setForeground(AppStyle.MUTED);
+      addRow(hintLabel, 14);
+    } else {
+      addRow(row, 14);
+    }
   }
 
   /** Adds the error banner. It stays hidden until {@link #showError} gives it a message. */

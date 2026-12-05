@@ -8,6 +8,9 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Stroke;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,11 +38,47 @@ class ReturnChart extends JPanel {
   private List<Double> portfolio = new ArrayList<>();
   private List<Double> benchmark = new ArrayList<>();
   private List<Double> inflation = new ArrayList<>();
+  private int hoveredIndex = -1;
 
   ReturnChart() {
     setOpaque(false);
     setPreferredSize(new Dimension(640, 260));
     setMinimumSize(new Dimension(320, 180));
+    addMouseMotionListener(
+        new MouseMotionAdapter() {
+          @Override
+          public void mouseMoved(MouseEvent e) {
+            updateHover(e.getX());
+          }
+        });
+    addMouseListener(
+        new MouseAdapter() {
+          @Override
+          public void mouseExited(MouseEvent e) {
+            if (hoveredIndex != -1) {
+              hoveredIndex = -1;
+              repaint();
+            }
+          }
+        });
+  }
+
+  private void updateHover(int mouseX) {
+    int plotWidth = getWidth() - LEFT - RIGHT;
+    if (dates.size() < 2 || plotWidth <= 0 || mouseX < LEFT || mouseX > LEFT + plotWidth) {
+      if (hoveredIndex != -1) {
+        hoveredIndex = -1;
+        repaint();
+      }
+      return;
+    }
+    double fraction = (double) (mouseX - LEFT) / plotWidth;
+    int nearest =
+        Math.max(0, Math.min(dates.size() - 1, (int) Math.round(fraction * (dates.size() - 1))));
+    if (nearest != hoveredIndex) {
+      hoveredIndex = nearest;
+      repaint();
+    }
   }
 
   /**
@@ -59,6 +98,7 @@ class ReturnChart extends JPanel {
     portfolio = new ArrayList<>(newPortfolio);
     benchmark = new ArrayList<>(newBenchmark);
     inflation = new ArrayList<>(newInflation);
+    hoveredIndex = -1;
     String description =
         dates.isEmpty()
             ? "No chart data."
@@ -159,7 +199,79 @@ class ReturnChart extends JPanel {
     drawLine(g2, inflation, INFLATION_COLOUR, dashed, min, max, plotWidth, plotHeight);
     drawLine(g2, benchmark, BENCHMARK_COLOUR, solid, min, max, plotWidth, plotHeight);
     drawLine(g2, portfolio, PORTFOLIO_COLOUR, solid, min, max, plotWidth, plotHeight);
+    if (hoveredIndex >= 0 && hoveredIndex < dates.size()) {
+      drawHoverCallout(g2, min, max, plotWidth, plotHeight);
+    }
     g2.dispose();
+  }
+
+  private void drawHoverCallout(
+      Graphics2D g2, double min, double max, int plotWidth, int plotHeight) {
+    int x = toX(hoveredIndex, plotWidth);
+    Stroke prev = g2.getStroke();
+    g2.setColor(AppStyle.FIELD_BORDER);
+    g2.setStroke(
+        new BasicStroke(
+            1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] {4f, 4f}, 0f));
+    g2.drawLine(x, TOP, x, TOP + plotHeight);
+    g2.setStroke(prev);
+
+    drawHoverDot(g2, x, inflation, INFLATION_COLOUR, min, max, plotHeight);
+    drawHoverDot(g2, x, benchmark, BENCHMARK_COLOUR, min, max, plotHeight);
+    drawHoverDot(g2, x, portfolio, PORTFOLIO_COLOUR, min, max, plotHeight);
+
+    String[] lines = {
+      dates.get(hoveredIndex),
+      "Portfolio: " + formatHoverValue(portfolio, hoveredIndex),
+      "Benchmark: " + formatHoverValue(benchmark, hoveredIndex),
+      "Inflation: " + formatHoverValue(inflation, hoveredIndex)
+    };
+    FontMetrics fm = g2.getFontMetrics();
+    int maxW = 0;
+    for (String line : lines) {
+      maxW = Math.max(maxW, fm.stringWidth(line));
+    }
+    int lineH = fm.getHeight();
+    int boxW = maxW + 16;
+    int boxH = lineH * lines.length + 12;
+    int boxX = x + 12 + boxW > LEFT + plotWidth ? x - 12 - boxW : x + 12;
+    int boxY = TOP + 6;
+
+    g2.setColor(AppStyle.TEXT);
+    g2.fillRoundRect(boxX, boxY, boxW, boxH, 8, 8);
+    g2.setColor(Color.WHITE);
+    for (int i = 0; i < lines.length; i++) {
+      g2.drawString(lines[i], boxX + 8, boxY + 6 + fm.getAscent() + i * lineH);
+    }
+  }
+
+  private void drawHoverDot(
+      Graphics2D g2,
+      int x,
+      List<Double> series,
+      Color colour,
+      double min,
+      double max,
+      int plotHeight) {
+    if (hoveredIndex >= series.size()) {
+      return;
+    }
+    double value = series.get(hoveredIndex);
+    if (!Double.isFinite(value)) {
+      return;
+    }
+    int y = toY(value, min, max, plotHeight);
+    g2.setColor(Color.WHITE);
+    g2.fillOval(x - 5, y - 5, 10, 10);
+    g2.setColor(colour);
+    g2.fillOval(x - 3, y - 3, 6, 6);
+  }
+
+  private static String formatHoverValue(List<Double> series, int index) {
+    if (index >= series.size() || !Double.isFinite(series.get(index))) {
+      return "-";
+    }
+    return String.format(Locale.CANADA, "%+.2f%%", series.get(index));
   }
 
   private void drawLine(

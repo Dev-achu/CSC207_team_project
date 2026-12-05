@@ -23,6 +23,8 @@ import interface_adapter.account.SignupPresenter;
 import interface_adapter.account.SignupViewModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.nio.file.Path;
 import javax.swing.JFrame;
@@ -46,6 +48,7 @@ import view.account.AccountViewManager;
 import view.account.LoggedInView;
 import view.account.LoginView;
 import view.account.SignupView;
+import view.common.AppStyle;
 import view.dashboard.DashboardView;
 import view.performance.PerformanceView;
 import view.rebalance.RebalanceView;
@@ -233,10 +236,22 @@ public final class AccountApp {
 
     JTabbedPane features = new JTabbedPane();
     features.setName("featureTabs");
-    features.addTab("Dashboard", dashboardView);
-    features.addTab("Stock Lookup", stockLookupView);
-    features.addTab("Performance", performanceView);
-    features.addTab("Rebalance", rebalanceView);
+    features.setFont(AppStyle.BASE.deriveFont(Font.BOLD));
+    features.setBackground(AppStyle.PAGE);
+    features.addTab("Dashboard", null, dashboardView, "View holdings, total value, and add trades");
+    features.addTab(
+        "Stock Lookup", null, stockLookupView, "Look up quotes, price history, and record buys");
+    features.addTab(
+        "Performance",
+        null,
+        performanceView,
+        "Compare portfolio returns against a benchmark and inflation");
+    features.addTab(
+        "Rebalance", null, rebalanceView, "Plan trades to match your target asset allocation");
+    features.setMnemonicAt(0, KeyEvent.VK_1);
+    features.setMnemonicAt(1, KeyEvent.VK_2);
+    features.setMnemonicAt(2, KeyEvent.VK_3);
+    features.setMnemonicAt(3, KeyEvent.VK_4);
     features.addChangeListener(
         e -> {
           if (features.getSelectedComponent() == dashboardView) {

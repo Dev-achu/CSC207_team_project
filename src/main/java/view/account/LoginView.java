@@ -42,11 +42,12 @@ public class LoginView extends JPanel {
 
     AccountForm form = new AccountForm("Log in", "Welcome back to Portfolio Tracker.");
     form.addField("Username", usernameField);
-    form.addField("Password", passwordField);
+    form.addPasswordField("Password", passwordField, null);
     form.addErrorBanner(errorLabel);
     form.addButtons(loginButton, toSignupButton);
     add(form, BorderLayout.CENTER);
 
+    usernameField.addActionListener(e -> passwordField.requestFocusInWindow());
     loginButton.addActionListener(e -> submit());
     passwordField.addActionListener(e -> submit());
     toSignupButton.addActionListener(e -> showSignup.run());
