@@ -348,4 +348,26 @@ class RebalanceInteractorTest {
         "Your portfolio is empty. Add holdings before planning a rebalance.",
         presenter.failMessage);
   }
+
+  @Test
+  void cashHoldingIsValuedAtFaceValueAndGetsHoldingLevelTrades() {
+    // $500 of cash; the price source knows nothing about CASH and must not be asked.
+    buy(Security.cash(), 500, 1);
+    repository.save(portfolio);
+    prices.failingTickers.add("CASH");
+
+    // Total 3000: STOCK 50%, BOND 33.3%, CASH 16.7%. Target 50/30/20 moves $100 into cash.
+    RecordingPresenter presenter = run(targets("STOCK", 50, "BOND", 30, "CASH", 20), 2);
+
+    assertNull(presenter.failMessage);
+    RebalanceOutputData data = presenter.successData;
+    assertNotNull(data);
+    assertEquals(3000, data.getTotalValue(), DELTA);
+    assertTrue(data.getStalePriceTickers().isEmpty());
+    RebalanceActionSummary cash = find(data.getHoldingActions(), "CASH");
+    assertNotNull(cash, "cash should now appear as a holding to trade");
+    assertEquals("BUY", cash.getSide());
+    assertEquals(100, cash.getAmount(), DELTA);
+    assertEquals(100, cash.getQuantity(), DELTA);
+  }
 }
