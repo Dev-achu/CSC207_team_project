@@ -111,7 +111,9 @@ class AccountViewsTest {
     click("signupButton");
 
     assertEquals("sign up", onEdt(screens::getCurrentScreen));
-    assertTrue(text("signupError").startsWith("Password must be at least"));
+    String error = text("signupError");
+    assertTrue(error.contains("Password must be at least 8 characters long."));
+    assertTrue(error.contains("Password must contain at least one number."));
     assertEquals("alice", text("signupUsername"));
     assertEquals("", text("signupPassword"));
   }

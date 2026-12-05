@@ -32,7 +32,7 @@ class AccountInteractorTest {
       checkNotFailing();
       String wanted = username == null ? "" : username.trim();
       for (User user : usersById.values()) {
-        if (user.getUsername().equals(wanted)) {
+        if (user.getUsername().equalsIgnoreCase(wanted)) {
           return user;
         }
       }
@@ -183,8 +183,24 @@ class AccountInteractorTest {
     }
 
     @Test
+    void takenUsernameInDifferentCaseFails() {
+      signup("haroun", VALID_PASSWORD);
+
+      assertFailed(signup("HaRoUn", "another456"), "Username \"HaRoUn\" is already taken.");
+    }
+
+    @Test
     void passwordRejectedByPolicyFails() {
       assertFailed(signup("haroun", "abc12"), "Password must be at least 8 characters long.");
+      assertNull(repository.findByUsername("haroun"));
+    }
+
+    @Test
+    void everyPasswordProblemIsReportedAtOnce() {
+      assertFailed(
+          signup("haroun", "abc"),
+          "Password must be at least 8 characters long.\n"
+              + "Password must contain at least one number.");
       assertNull(repository.findByUsername("haroun"));
     }
 
@@ -218,6 +234,11 @@ class AccountInteractorTest {
     @Test
     void usernameIsTrimmedBeforeLookup() {
       assertEquals("haroun", login("  haroun ", VALID_PASSWORD).loginData.getUsername());
+    }
+
+    @Test
+    void usernameIsNotCaseSensitive() {
+      assertEquals("haroun", login("HAROUN", VALID_PASSWORD).loginData.getUsername());
     }
 
     @Test
