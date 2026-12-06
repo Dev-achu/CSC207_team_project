@@ -14,9 +14,11 @@ public interface DashboardStockDataAccessInterface extends MarketPriceSource {
    * Looks up a security by ticker.
    *
    * @param ticker the ticker symbol in upper case
-   * @return the matching security, or null if the ticker is unknown
+   * @return the matching security, or null if the ticker does not exist
+   * @throws PriceUnavailableException if the ticker cannot be checked right now, for example
+   *     because the API's daily request limit was reached; the message says why
    */
-  Security findSecurity(String ticker);
+  Security findSecurity(String ticker) throws PriceUnavailableException;
 
   /**
    * Returns the current price per share of a security.

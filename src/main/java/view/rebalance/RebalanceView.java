@@ -200,7 +200,9 @@ public class RebalanceView extends JPanel {
         };
     for (JTextField field : targetFields) {
       field.getDocument().addDocumentListener(totalUpdater);
+      field.addActionListener(e -> plan());
     }
+    thresholdField.addActionListener(e -> plan());
     viewModel.addPropertyChangeListener(
         e -> marketTask.publishForOwner(() -> show((RebalanceState) e.getNewValue())));
     loggedInViewModel.addPropertyChangeListener(
@@ -390,10 +392,35 @@ public class RebalanceView extends JPanel {
   }
 
   private void resetForm() {
-    for (int i = 0; i < targetFields.length; i++) {
-      targetFields[i].setText(formatNumber(DEFAULT_TARGETS[i]));
-    }
+    applyTargets(DEFAULT_TARGETS);
     thresholdField.setText(formatNumber(RebalanceController.DEFAULT_DRIFT_THRESHOLD_PERCENT));
+    updateTotal();
+  }
+
+  private JButton presetChip(
+      String label, double stocks, double bonds, double commodities, double cash) {
+    JButton chip = AppStyle.chipButton(label);
+    chip.setName("rebalancePreset" + label.replaceAll("[^A-Za-z0-9]", ""));
+    chip.setToolTipText(
+        String.format(
+            Locale.CANADA,
+            "Set targets to %.0f%% Stocks, %.0f%% Bonds, %.0f%% Commodities, %.0f%% Cash",
+            stocks,
+            bonds,
+            commodities,
+            cash));
+    chip.addActionListener(
+        e -> {
+          applyTargets(new double[] {stocks, bonds, commodities, cash});
+          hideBanner();
+        });
+    return chip;
+  }
+
+  private void applyTargets(double[] values) {
+    for (int i = 0; i < targetFields.length && i < values.length; i++) {
+      targetFields[i].setText(formatNumber(values[i]));
+    }
     updateTotal();
   }
 
@@ -428,10 +455,18 @@ public class RebalanceView extends JPanel {
     final CardPanel card = new CardPanel(new BorderLayout(0, 12));
     JPanel titleRow = new JPanel(new BorderLayout());
     titleRow.setOpaque(false);
+    JPanel leftHeader = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+    leftHeader.setOpaque(false);
     JLabel title = new JLabel("Target allocation");
     title.setFont(AppStyle.CARD_TITLE);
     title.setForeground(AppStyle.TEXT);
-    titleRow.add(title, BorderLayout.WEST);
+    leftHeader.add(title);
+    leftHeader.add(Box.createHorizontalStrut(4));
+    leftHeader.add(presetChip("Balanced", 60, 30, 0, 10));
+    leftHeader.add(presetChip("60/40", 60, 40, 0, 0));
+    leftHeader.add(presetChip("Growth", 80, 15, 0, 5));
+    leftHeader.add(presetChip("Conservative", 30, 50, 0, 20));
+    titleRow.add(leftHeader, BorderLayout.WEST);
     totalLabel.setFont(AppStyle.SMALL_BOLD);
     titleRow.add(totalLabel, BorderLayout.EAST);
     card.add(titleRow, BorderLayout.NORTH);
@@ -445,8 +480,11 @@ public class RebalanceView extends JPanel {
       JLabel label = addLabelledField(fields, c, i, CLASS_LABELS[i] + " (%)", targetFields[i]);
       label.setIcon(new SwatchIcon(AppStyle.colourFor(CLASS_NAMES[i])));
       label.setIconTextGap(6);
+      targetFields[i].setToolTipText("Target percentage for " + CLASS_LABELS[i] + " (0–100)");
     }
     addLabelledField(fields, c, targetFields.length, "Drift threshold (%)", thresholdField);
+    thresholdField.setToolTipText(
+        "Rebalance only when an asset class drifts by at least this percentage");
     JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     buttons.setOpaque(false);
     buttons.add(planButton);

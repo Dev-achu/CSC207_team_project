@@ -84,10 +84,23 @@ public final class FallbackStockDataAccess
     }
   }
 
+  /**
+   * Tries the primary source first. If it cannot answer, demo data is used when it knows the
+   * ticker; otherwise the primary source's reason (such as a reached API limit) is kept.
+   */
   @Override
-  public Security findSecurity(String ticker) {
+  public Security findSecurity(String ticker) throws PriceUnavailableException {
     String normalized = ticker == null ? "" : ticker.strip().toUpperCase(Locale.ROOT);
-    Security found = primary.findSecurity(normalized);
+    Security found;
+    try {
+      found = primary.findSecurity(normalized);
+    } catch (PriceUnavailableException failure) {
+      Security demo = fallback == null ? null : fallback.findSecurity(normalized);
+      if (demo != null) {
+        return demo;
+      }
+      throw failure;
+    }
     if (found != null) {
       return found;
     }

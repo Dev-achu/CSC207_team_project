@@ -11,7 +11,9 @@ import entity.AssetClass;
 import entity.Portfolio;
 import entity.Security;
 import entity.TransactionType;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -31,6 +33,7 @@ class AddTransactionInteractorTest {
     private final Map<String, Security> securities = new HashMap<>();
     private final Map<String, Double> prices = new HashMap<>();
     private final Set<String> failingTickers = new HashSet<>();
+    private String lookupFailure;
 
     void add(Security security, double price) {
       securities.put(security.getTicker(), security);
@@ -38,7 +41,10 @@ class AddTransactionInteractorTest {
     }
 
     @Override
-    public Security findSecurity(String ticker) {
+    public Security findSecurity(String ticker) throws PriceUnavailableException {
+      if (lookupFailure != null) {
+        throw new PriceUnavailableException(lookupFailure);
+      }
       return securities.get(ticker);
     }
 
@@ -123,6 +129,19 @@ class AddTransactionInteractorTest {
   }
 
   @Test
+  void lookupFailureShowsTheRealReasonInsteadOfUnknownTicker() {
+    stockData.lookupFailure = "Alpha Vantage's daily request limit was reached.";
+
+    RecordingPresenter presenter = run("ZAG.TRT", TransactionType.BUY, 5, 200);
+
+    assertNull(presenter.successData);
+    assertEquals(
+        "Could not check ZAG.TRT right now. Alpha Vantage's daily request limit was reached.",
+        presenter.failMessage);
+    assertNull(repository.findByOwner("ryan"));
+  }
+
+  @Test
   void sellingMoreThanOwnedFailsAndChangesNothing() {
     run("AAPL", TransactionType.BUY, 5, 100);
     RecordingPresenter presenter = run("AAPL", TransactionType.SELL, 6, 100);
@@ -167,6 +186,79 @@ class AddTransactionInteractorTest {
     assertEquals(1200, presenter.successData.getTotalValue(), DELTA);
     assertEquals(1, presenter.successData.getStalePriceTickers().size());
     assertEquals("AAPL", presenter.successData.getStalePriceTickers().get(0));
+  }
+
+  private RecordingPresenter runOn(
+      String ticker, TransactionType type, double quantity, LocalDate date) {
+    RecordingPresenter presenter = new RecordingPresenter();
+    Clock today = Clock.fixed(DATE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+    new AddTransactionInteractor(repository, stockData, presenter, today)
+        .execute(new AddTransactionInputData("ryan", ticker, type, quantity, 100, date));
+    return presenter;
+  }
+
+  @Test
+  void aTradeDatedInTheFutureFails() {
+    RecordingPresenter presenter = runOn("AAPL", TransactionType.BUY, 1, DATE.plusDays(1));
+
+    assertEquals("Trade date can't be in the future.", presenter.failMessage);
+    assertNull(repository.findByOwner("ryan"));
+  }
+
+  @Test
+  void aTradeDatedTodayIsAccepted() {
+    RecordingPresenter presenter = runOn("AAPL", TransactionType.BUY, 1, DATE);
+
+    assertNull(presenter.failMessage);
+  }
+
+  @Test
+  void sellingBeforeTheBuyDateFails() {
+    runOn("AAPL", TransactionType.BUY, 5, DATE);
+
+    RecordingPresenter presenter = runOn("AAPL", TransactionType.SELL, 2, LocalDate.of(2020, 1, 1));
+
+    assertEquals(
+        "Cannot sell 2 AAPL on 2020-01-01: you only owned 0 on that date.", presenter.failMessage);
+    assertEquals(5, repository.findByOwner("ryan").getQuantityOwned("AAPL"), DELTA);
+  }
+
+  @Test
+  void aBackDatedSellCannotUseSharesALaterSellNeeds() {
+    runOn("AAPL", TransactionType.BUY, 10, LocalDate.of(2026, 1, 1));
+    runOn("AAPL", TransactionType.SELL, 8, LocalDate.of(2026, 6, 1));
+
+    RecordingPresenter presenter = runOn("AAPL", TransactionType.SELL, 5, LocalDate.of(2026, 3, 1));
+
+    assertEquals(
+        "Cannot sell 5 AAPL on 2026-03-01: your later sells already use those shares "
+            + "(you can sell at most 2 on that date).",
+        presenter.failMessage);
+  }
+
+  @Test
+  void aMissingTickerIsReportedFirst() {
+    RecordingPresenter presenter = run("  ", TransactionType.BUY, 1, 100);
+
+    assertEquals("Please enter a ticker, like AAPL.", presenter.failMessage);
+  }
+
+  @Test
+  void tinyQuantitiesAreNotShownInScientificNotation() {
+    assertEquals("0.0000001", AddTransactionInteractor.formatQuantity(0.0000001));
+    assertEquals("3.0000001", AddTransactionInteractor.formatQuantity(3.0000001000000003));
+    assertEquals("10", AddTransactionInteractor.formatQuantity(10.0));
+  }
+
+  @Test
+  void theHistoryListsTradesNewestFirst() {
+    runOn("AAPL", TransactionType.BUY, 10, LocalDate.of(2026, 1, 1));
+    RecordingPresenter presenter = runOn("BND", TransactionType.BUY, 5, LocalDate.of(2026, 2, 1));
+
+    assertEquals(2, presenter.successData.getTransactions().size());
+    assertEquals("BND", presenter.successData.getTransactions().get(0).getTicker());
+    assertEquals(500, presenter.successData.getTransactions().get(0).getTotal(), DELTA);
+    assertEquals("AAPL", presenter.successData.getTransactions().get(1).getTicker());
   }
 
   // ---- choosing the asset class: cash and commodities ----

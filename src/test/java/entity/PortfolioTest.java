@@ -98,4 +98,86 @@ class PortfolioTest {
   void securityTickerIsStoredInUpperCase() {
     assertEquals("AAPL", new Security(" aapl ", "Apple Inc.", AssetClass.STOCK).getTicker());
   }
+
+  @Test
+  void quantityOwnedOnADateIgnoresLaterTrades() {
+    portfolio.addTransaction(buy(apple, 10, 100, LocalDate.of(2026, 3, 1)));
+    portfolio.addTransaction(sell(apple, 4, 120, LocalDate.of(2026, 6, 1)));
+
+    assertEquals(0, portfolio.getQuantityOwnedOn("AAPL", LocalDate.of(2026, 1, 1)), DELTA);
+    assertEquals(10, portfolio.getQuantityOwnedOn("aapl", LocalDate.of(2026, 3, 1)), DELTA);
+    assertEquals(6, portfolio.getQuantityOwnedOn("AAPL", LocalDate.of(2026, 12, 1)), DELTA);
+  }
+
+  @Test
+  void nothingIsSellableBeforeTheFirstBuy() {
+    portfolio.addTransaction(buy(apple, 10, 100, LocalDate.of(2026, 3, 1)));
+
+    assertEquals(0, portfolio.getQuantitySellableOn("AAPL", LocalDate.of(2020, 1, 1)), DELTA);
+    assertEquals(10, portfolio.getQuantitySellableOn("AAPL", LocalDate.of(2026, 3, 1)), DELTA);
+  }
+
+  @Test
+  void aBackDatedSellCannotTakeSharesALaterSellUses() {
+    portfolio.addTransaction(buy(apple, 10, 100, LocalDate.of(2026, 1, 1)));
+    portfolio.addTransaction(sell(apple, 8, 120, LocalDate.of(2026, 6, 1)));
+
+    // 10 were owned on March 1, but June's sell needs 8 of them, so only 2 can go in March.
+    assertEquals(2, portfolio.getQuantitySellableOn("AAPL", LocalDate.of(2026, 3, 1)), DELTA);
+  }
+
+  @Test
+  void removingATransactionRecalculatesHoldings() {
+    portfolio.addTransaction(
+        new Transaction("b1", apple, TransactionType.BUY, 10, 100, LocalDate.of(2026, 1, 1)));
+    portfolio.addTransaction(
+        new Transaction("b2", apple, TransactionType.BUY, 10, 200, LocalDate.of(2026, 2, 1)));
+
+    Transaction removed = portfolio.removeTransaction("b2");
+
+    assertEquals("b2", removed.getId());
+    assertEquals(1, portfolio.getTransactions().size());
+    assertEquals(10, portfolio.getQuantityOwned("AAPL"), DELTA);
+    assertEquals(100, portfolio.getHoldings().get(0).getAverageCost(), DELTA);
+  }
+
+  @Test
+  void removingTheOnlyBuyRemovesTheHolding() {
+    portfolio.addTransaction(
+        new Transaction("b1", apple, TransactionType.BUY, 10, 100, LocalDate.of(2026, 1, 1)));
+
+    portfolio.removeTransaction("b1");
+
+    assertTrue(portfolio.getHoldings().isEmpty());
+    assertTrue(portfolio.getTransactions().isEmpty());
+  }
+
+  @Test
+  void aBuyThatALaterSellNeedsCannotBeRemoved() {
+    portfolio.addTransaction(
+        new Transaction("b1", apple, TransactionType.BUY, 10, 100, LocalDate.of(2026, 1, 1)));
+    portfolio.addTransaction(
+        new Transaction("s1", apple, TransactionType.SELL, 5, 120, LocalDate.of(2026, 2, 1)));
+
+    assertThrows(IllegalArgumentException.class, () -> portfolio.removeTransaction("b1"));
+    assertEquals(5, portfolio.getQuantityOwned("AAPL"), DELTA);
+    assertEquals(2, portfolio.getTransactions().size());
+  }
+
+  @Test
+  void removingASellGivesTheSharesBack() {
+    portfolio.addTransaction(
+        new Transaction("b1", apple, TransactionType.BUY, 10, 100, LocalDate.of(2026, 1, 1)));
+    portfolio.addTransaction(
+        new Transaction("s1", apple, TransactionType.SELL, 10, 120, LocalDate.of(2026, 2, 1)));
+
+    portfolio.removeTransaction("s1");
+
+    assertEquals(10, portfolio.getQuantityOwned("AAPL"), DELTA);
+  }
+
+  @Test
+  void removingAnUnknownTransactionFails() {
+    assertThrows(IllegalArgumentException.class, () -> portfolio.removeTransaction("missing"));
+  }
 }

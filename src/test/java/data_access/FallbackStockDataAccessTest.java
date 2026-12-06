@@ -68,7 +68,7 @@ class FallbackStockDataAccessTest {
 
     assertThrows(StockDataException.class, () -> gateway.lookup("AAPL"));
     assertThrows(PriceUnavailableException.class, () -> gateway.getMarketPrice("AAPL"));
-    assertNull(gateway.findSecurity("AAPL"));
+    assertThrows(PriceUnavailableException.class, () -> gateway.findSecurity("AAPL"));
     assertTrue(gateway.getPriceHistory("AAPL", TODAY.minusMonths(1), TODAY).isEmpty());
     assertNull(gateway.getBenchmarkSeries("SPY", TODAY.minusMonths(1), TODAY));
   }

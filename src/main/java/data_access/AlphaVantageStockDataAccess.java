@@ -227,7 +227,7 @@ public final class AlphaVantageStockDataAccess
   }
 
   @Override
-  public synchronized Security findSecurity(String ticker) {
+  public synchronized Security findSecurity(String ticker) throws PriceUnavailableException {
     if (database != null) {
       String symbol = canonical(ticker);
       try {
@@ -237,7 +237,10 @@ public final class AlphaVantageStockDataAccess
             overview == null ? symbol : field(parseCachedOverview(overview), "Name");
         return new Security(ticker, name.isBlank() ? ticker : name, inferAssetClass(symbol, name));
       } catch (PriceUnavailableException failure) {
-        return null;
+        if (isTickerNotFound(failure.getMessage())) {
+          return null;
+        }
+        throw failure;
       }
     }
     Cached<Result> known = lookups.get(ticker);
@@ -249,8 +252,19 @@ public final class AlphaVantageStockDataAccess
       return fetchQuote(ticker).getSecurity();
     } catch (StockDataException failure) {
       Cached<PricePoint> previous = quotes.get(ticker);
-      return previous == null ? null : previous.value.getSecurity();
+      if (previous != null) {
+        return previous.value.getSecurity();
+      }
+      if (isTickerNotFound(failure.getMessage())) {
+        return null;
+      }
+      throw new PriceUnavailableException(failure.getMessage());
     }
+  }
+
+  /** True when the provider said the ticker does not exist, rather than failing to answer. */
+  private static boolean isTickerNotFound(String message) {
+    return message != null && message.startsWith("Ticker not found:");
   }
 
   @Override

@@ -42,11 +42,13 @@ public class SignupView extends JPanel {
 
     AccountForm form = new AccountForm("Create an account", "Your portfolio stays private to you.");
     form.addField("Username", usernameField);
-    form.addField("Password", passwordField);
+    form.addPasswordField(
+        "Password", passwordField, "At least 8 characters, including a letter and a number.");
     form.addErrorBanner(errorLabel);
     form.addButtons(signupButton, toLoginButton);
     add(form, BorderLayout.CENTER);
 
+    usernameField.addActionListener(e -> passwordField.requestFocusInWindow());
     signupButton.addActionListener(e -> submit());
     passwordField.addActionListener(e -> submit());
     toLoginButton.addActionListener(e -> showLogin.run());

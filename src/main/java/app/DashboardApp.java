@@ -7,6 +7,7 @@ import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.dashboard.AddTransactionController;
 import interface_adapter.dashboard.DashboardPresenter;
 import interface_adapter.dashboard.DashboardViewModel;
+import interface_adapter.dashboard.DeleteTransactionController;
 import interface_adapter.dashboard.LoadDashboardController;
 import java.awt.Dimension;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ import javax.swing.UIManager;
 import use_case.PortfolioRepository;
 import use_case.dashboard.AddTransactionInteractor;
 import use_case.dashboard.DashboardStockDataAccessInterface;
+import use_case.dashboard.DeleteTransactionInteractor;
 import use_case.dashboard.LoadDashboardInteractor;
 import view.dashboard.DashboardView;
 
@@ -80,6 +82,9 @@ public final class DashboardApp {
             new AddTransactionInteractor(portfolios, stockData, presenter));
     LoadDashboardController loadController =
         new LoadDashboardController(new LoadDashboardInteractor(portfolios, stockData, presenter));
-    return new DashboardView(addController, loadController, viewModel, session);
+    DeleteTransactionController deleteController =
+        new DeleteTransactionController(
+            new DeleteTransactionInteractor(portfolios, stockData, presenter));
+    return new DashboardView(addController, loadController, deleteController, viewModel, session);
   }
 }

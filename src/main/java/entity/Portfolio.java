@@ -1,7 +1,9 @@
 package entity;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +62,145 @@ public class Portfolio {
       holding.addShares(transaction.getQuantity(), transaction.getPrice());
     }
     transactions.add(transaction);
+  }
+
+  /**
+   * Removes one transaction and recalculates the holdings from the transactions that remain.
+   *
+   * <p>A buy cannot be removed if later sells depend on its shares, because that would leave the
+   * portfolio selling shares it never owned.
+   *
+   * @param transactionId the id of the transaction to remove
+   * @return the removed transaction
+   * @throws IllegalArgumentException if there is no such transaction, or removing it would make a
+   *     later sell invalid
+   */
+  public Transaction removeTransaction(String transactionId) {
+    Transaction target = null;
+    for (Transaction t : transactions) {
+      if (t.getId() != null && t.getId().equals(transactionId)) {
+        target = t;
+        break;
+      }
+    }
+    if (target == null) {
+      throw new IllegalArgumentException("No transaction with id " + transactionId + ".");
+    }
+    List<Transaction> remaining = new ArrayList<>(transactions);
+    remaining.remove(target);
+    String ticker = target.getSecurity().getTicker();
+    if (lowestRunningQuantity(remaining, ticker, null) < -Holding.QUANTITY_EPSILON) {
+      throw new IllegalArgumentException(
+          "Removing this transaction would leave later sells of " + ticker + " without shares.");
+    }
+    Map<String, Holding> rebuilt = new LinkedHashMap<>();
+    for (Transaction t : remaining) {
+      applyTo(rebuilt, t);
+    }
+    transactions.remove(target);
+    holdings.clear();
+    holdings.putAll(rebuilt);
+    return target;
+  }
+
+  /**
+   * Returns how many shares of a ticker this portfolio owned at the end of the given date, counting
+   * only transactions dated on or before it.
+   *
+   * @param ticker the ticker to look up
+   * @param date the date to check
+   * @return the quantity owned on that date, or 0 if none
+   */
+  public double getQuantityOwnedOn(String ticker, LocalDate date) {
+    String normalized = normalize(ticker);
+    double quantity = 0;
+    for (Transaction t : chronological(transactions)) {
+      if (t.getDate().isAfter(date)) {
+        break;
+      }
+      quantity += signedQuantity(t, normalized);
+    }
+    return Math.max(0.0, quantity);
+  }
+
+  /**
+   * Returns how many shares of a ticker could be sold on the given date without any later sell
+   * selling shares that are no longer owned. This is the smallest holding of that ticker from the
+   * given date onwards.
+   *
+   * @param ticker the ticker to look up
+   * @param date the date of the planned sell
+   * @return the most shares that can be sold on that date, never negative
+   */
+  public double getQuantitySellableOn(String ticker, LocalDate date) {
+    return Math.max(0.0, lowestRunningQuantity(transactions, normalize(ticker), date));
+  }
+
+  /**
+   * Replays transactions oldest first (buys before sells on the same day) and returns the smallest
+   * running quantity of one ticker, looking only at the running quantity from the end of {@code
+   * from} onwards (or over the whole history when {@code from} is null).
+   */
+  private static double lowestRunningQuantity(
+      List<Transaction> history, String ticker, LocalDate from) {
+    double running = 0;
+    double lowest = Double.POSITIVE_INFINITY;
+    boolean counting = from == null;
+    for (Transaction t : chronological(history)) {
+      if (!counting && t.getDate().isAfter(from)) {
+        counting = true;
+        lowest = Math.min(lowest, running);
+      }
+      running += signedQuantity(t, ticker);
+      if (counting) {
+        lowest = Math.min(lowest, running);
+      }
+    }
+    // The running total at the end of the history also counts (e.g. a sell dated after every
+    // trade).
+    lowest = Math.min(lowest, running);
+    return lowest;
+  }
+
+  private static List<Transaction> chronological(List<Transaction> history) {
+    List<Transaction> sorted = new ArrayList<>(history);
+    // A stable sort keeps the order trades were entered within the same day.
+    sorted.sort(
+        Comparator.comparing(Transaction::getDate)
+            .thenComparingInt(t -> t.getType() == TransactionType.BUY ? 0 : 1));
+    return sorted;
+  }
+
+  private static double signedQuantity(Transaction t, String ticker) {
+    if (!t.getSecurity().getTicker().equals(ticker)) {
+      return 0;
+    }
+    return t.getType() == TransactionType.BUY ? t.getQuantity() : -t.getQuantity();
+  }
+
+  private static String normalize(String ticker) {
+    return ticker == null ? "" : ticker.trim().toUpperCase(Locale.ROOT);
+  }
+
+  /** Applies one transaction to a holdings map, the same way {@link #addTransaction} does. */
+  private static void applyTo(Map<String, Holding> target, Transaction transaction) {
+    String ticker = transaction.getSecurity().getTicker();
+    Holding holding = target.get(ticker);
+    if (transaction.getType() == TransactionType.SELL) {
+      if (holding == null) {
+        throw new IllegalArgumentException("Cannot sell more " + ticker + " than is owned.");
+      }
+      holding.removeShares(transaction.getQuantity());
+      if (holding.getQuantity() == 0) {
+        target.remove(ticker);
+      }
+    } else {
+      if (holding == null) {
+        holding = new Holding(transaction.getSecurity());
+        target.put(ticker, holding);
+      }
+      holding.addShares(transaction.getQuantity(), transaction.getPrice());
+    }
   }
 
   /**

@@ -134,6 +134,8 @@ public class PerformanceView extends JPanel {
     add(resultArea, BorderLayout.CENTER);
 
     compareButton.addActionListener(e -> compare());
+    startField.addActionListener(e -> compare());
+    endField.addActionListener(e -> compare());
     viewModel.addPropertyChangeListener(
         e -> marketTask.publishForOwner(() -> show((PerformanceState) e.getNewValue())));
     loggedInViewModel.addPropertyChangeListener(
@@ -285,11 +287,25 @@ public class PerformanceView extends JPanel {
   }
 
   private JPanel buildForm() {
-    CardPanel card = new CardPanel(new BorderLayout(0, 12));
+    final CardPanel card = new CardPanel(new BorderLayout(0, 12));
+    JPanel titleRow = new JPanel(new BorderLayout());
+    titleRow.setOpaque(false);
     JLabel title = new JLabel("Compare your returns");
     title.setFont(AppStyle.CARD_TITLE);
     title.setForeground(AppStyle.TEXT);
-    card.add(title, BorderLayout.NORTH);
+    titleRow.add(title, BorderLayout.WEST);
+
+    JPanel presets = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
+    presets.setOpaque(false);
+    presets.add(AppStyle.caption("RANGE:"));
+    presets.add(rangeChip("1M", () -> applyRange(LocalDate.now().minusMonths(1))));
+    presets.add(rangeChip("3M", () -> applyRange(LocalDate.now().minusMonths(3))));
+    presets.add(rangeChip("6M", () -> applyRange(LocalDate.now().minusMonths(6))));
+    presets.add(
+        rangeChip("YTD", () -> applyRange(LocalDate.of(LocalDate.now().getYear(), 1, 1))));
+    presets.add(rangeChip("1Y", () -> applyRange(LocalDate.now().minusYears(1))));
+    titleRow.add(presets, BorderLayout.EAST);
+    card.add(titleRow, BorderLayout.NORTH);
 
     JPanel fields = new JPanel(new GridBagLayout());
     fields.setOpaque(false);
@@ -299,6 +315,9 @@ public class PerformanceView extends JPanel {
     addLabelledField(fields, c, 0, "Benchmark", benchmarkBox, 1.4);
     addLabelledField(fields, c, 1, "Start date (YYYY-MM-DD)", startField, 1.0);
     addLabelledField(fields, c, 2, "End date (YYYY-MM-DD)", endField, 1.0);
+    benchmarkBox.setToolTipText("Market index to compare your portfolio against");
+    startField.setToolTipText("Comparison start date (YYYY-MM-DD)");
+    endField.setToolTipText("Comparison end date (YYYY-MM-DD)");
     c.gridx = 3;
     c.gridy = 1;
     c.weightx = 0;
@@ -312,6 +331,19 @@ public class PerformanceView extends JPanel {
     messageLabel.setVisible(false);
     card.add(messageLabel, BorderLayout.SOUTH);
     return card;
+  }
+
+  private JButton rangeChip(String label, Runnable action) {
+    JButton chip = AppStyle.chipButton(label);
+    chip.setName("performancePreset" + label);
+    chip.setToolTipText("Set date range to " + label);
+    chip.addActionListener(e -> action.run());
+    return chip;
+  }
+
+  private void applyRange(LocalDate start) {
+    startField.setText(start.toString());
+    endField.setText(LocalDate.now().toString());
   }
 
   private JPanel buildResults() {
