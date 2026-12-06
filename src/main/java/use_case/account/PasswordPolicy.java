@@ -1,5 +1,8 @@
 package use_case.account;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The business rules a new password must follow before an account is created. Keeping these rules
  * in their own class gives them a single reason to change (Single Responsibility): the sign-up
@@ -39,28 +42,34 @@ public class PasswordPolicy {
   }
 
   /**
-   * Checks a password against this policy.
+   * Checks a password against every rule of this policy, so the user can fix all problems at once.
+   * An empty password, or one made only of spaces, reports just that single problem because the
+   * other rules add nothing useful in that case.
    *
    * @param password the plain-text password the user typed
-   * @return null if the password is acceptable, otherwise a message explaining which rule it breaks
+   * @return the messages for every rule the password breaks, in a fixed order; empty if the
+   *     password is acceptable
    */
-  public String validate(String password) {
+  public List<String> validate(String password) {
+    List<String> problems = new ArrayList<>();
     if (password == null || password.isEmpty()) {
-      return "Password must not be empty.";
+      problems.add("Password must not be empty.");
+      return problems;
     }
     if (password.isBlank()) {
-      return "Password must not be only spaces.";
+      problems.add("Password must not be only spaces.");
+      return problems;
     }
     if (password.length() < minLength) {
-      return "Password must be at least " + minLength + " characters long.";
+      problems.add("Password must be at least " + minLength + " characters long.");
     }
     if (!containsLetter(password)) {
-      return "Password must contain at least one letter.";
+      problems.add("Password must contain at least one letter.");
     }
     if (!containsDigit(password)) {
-      return "Password must contain at least one number.";
+      problems.add("Password must contain at least one number.");
     }
-    return null;
+    return problems;
   }
 
   /**
@@ -70,7 +79,7 @@ public class PasswordPolicy {
    * @return true if {@link #validate(String)} finds no problem
    */
   public boolean isValid(String password) {
-    return validate(password) == null;
+    return validate(password).isEmpty();
   }
 
   private static boolean containsLetter(String text) {

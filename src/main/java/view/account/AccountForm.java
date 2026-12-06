@@ -114,15 +114,25 @@ final class AccountForm extends JPanel {
   }
 
   /**
-   * Shows a message in the banner, or hides the banner when the message is empty.
+   * Shows a message in the banner, or hides the banner when the message is empty. A message with
+   * several lines (separated by {@code \n}) is shown with each line on its own row.
    *
    * @param banner a label added with {@link #addErrorBanner}
    * @param message the error to show; empty to hide the banner
    */
   static void showError(JLabel banner, String message) {
     boolean hasError = !message.isEmpty();
-    banner.setText(hasError ? message : " ");
+    banner.setText(hasError ? toLabelText(message) : " ");
     banner.setVisible(hasError);
+  }
+
+  /** A JLabel shows only one line of plain text, so multi-line messages are turned into HTML. */
+  private static String toLabelText(String message) {
+    if (!message.contains("\n")) {
+      return message;
+    }
+    String escaped = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    return "<html>" + escaped.replace("\n", "<br>") + "</html>";
   }
 
   /** Adds a full-width row with the given space below it. */

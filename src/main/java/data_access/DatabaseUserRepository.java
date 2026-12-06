@@ -24,7 +24,7 @@ public class DatabaseUserRepository implements UserRepository {
           + ")";
 
   private static final String SELECT_BY_USERNAME =
-      "SELECT id, username, password_hash FROM users WHERE username = ?";
+      "SELECT id, username, password_hash FROM users WHERE username = ? COLLATE NOCASE";
 
   private static final String SELECT_BY_ID =
       "SELECT id, username, password_hash FROM users WHERE id = ?";

@@ -3,6 +3,7 @@ package use_case.dashboard;
 import entity.AssetClass;
 import entity.Holding;
 import entity.Portfolio;
+import entity.Security;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -35,6 +36,10 @@ final class DashboardSummaryBuilder {
     List<String> stalePriceTickers = new ArrayList<>();
     for (Holding holding : portfolio.getHoldings()) {
       String ticker = holding.getSecurity().getTicker();
+      if (holding.getSecurity().isCash()) {
+        prices.put(ticker, Security.CASH_PRICE);
+        continue;
+      }
       try {
         MarketPriceSource.Price price = stockDataAccess.getMarketPrice(ticker);
         prices.put(ticker, price.close);

@@ -1,5 +1,6 @@
 package use_case;
 
+import entity.Security;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -22,6 +23,8 @@ public final class PortfolioQuoteCurrency {
     }
     return tickers
             .filter(ticker -> ticker != null && !ticker.isBlank())
+            // Cash has no quote market, so it can sit beside US or Canadian holdings.
+            .filter(ticker -> !Security.isCashTicker(ticker))
             .map(PortfolioQuoteCurrency::market)
             .collect(Collectors.toSet())
             .size()

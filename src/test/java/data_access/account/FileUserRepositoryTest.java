@@ -62,11 +62,15 @@ class FileUserRepositoryTest {
   }
 
   @Test
-  void usernamesAreCaseSensitive() {
+  void usernamesAreNotCaseSensitive() {
     FileUserRepository repository = new FileUserRepository(folder.resolve("users.json"));
     repository.save(new User("1", "alice", "hash"));
 
-    assertFalse(repository.existsByUsername("Alice"));
+    assertTrue(repository.existsByUsername("Alice"));
+    assertTrue(repository.existsByUsername("ALICE"));
+    assertEquals("1", repository.findByUsername("aLiCe").getId());
+    assertEquals("alice", repository.findByUsername("ALICE").getUsername());
+    assertFalse(repository.existsByUsername("alicia"));
   }
 
   @Test

@@ -1,6 +1,7 @@
 package use_case.account;
 
 import entity.User;
+import java.util.List;
 import java.util.UUID;
 import use_case.UserRepository;
 
@@ -51,10 +52,10 @@ public class SignupInteractor implements SignupInputBoundary {
       return;
     }
 
-    // 2. Check the password against the policy.
-    String passwordProblem = passwordPolicy.validate(inputData.getPassword());
-    if (passwordProblem != null) {
-      presenter.prepareFailView(passwordProblem);
+    // 2. Check the password against the policy, reporting every broken rule (one per line).
+    List<String> passwordProblems = passwordPolicy.validate(inputData.getPassword());
+    if (!passwordProblems.isEmpty()) {
+      presenter.prepareFailView(String.join("\n", passwordProblems));
       return;
     }
 

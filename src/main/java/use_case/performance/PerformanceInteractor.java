@@ -3,6 +3,7 @@ package use_case.performance;
 import entity.Benchmark;
 import entity.Portfolio;
 import entity.PricePoint;
+import entity.Security;
 import entity.Transaction;
 import entity.TransactionType;
 import java.time.LocalDate;
@@ -100,7 +101,9 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
       Map<String, LocalDate> firstTradeDates = new HashMap<>();
       for (Transaction trade : portfolio.getTransactions()) {
         String ticker = trade.getSecurity().getTicker();
-        if (!activeTickers.contains(ticker) || trade.getDate().isAfter(endDate)) {
+        if (!activeTickers.contains(ticker)
+            || trade.getDate().isAfter(endDate)
+            || trade.getSecurity().isCash()) {
           continue;
         }
         firstTradeDates.merge(
@@ -219,8 +222,13 @@ public class PerformanceInteractor implements PerformanceInputBoundary {
       Set<String> activeTickers, LocalDate startDate, LocalDate endDate) {
     Map<String, List<PricePoint>> histories = new HashMap<>();
     for (String ticker : activeTickers) {
-      List<PricePoint> raw = stockDataAccess.getPriceHistory(ticker, startDate, endDate);
       List<PricePoint> sorted = new ArrayList<>();
+      if (Security.isCashTicker(ticker)) {
+        // Cash has no market history; it is valued at its $1 trade price instead.
+        histories.put(ticker, sorted);
+        continue;
+      }
+      List<PricePoint> raw = stockDataAccess.getPriceHistory(ticker, startDate, endDate);
       if (raw != null) {
         sorted.addAll(raw);
         sorted.sort(Comparator.comparing(PricePoint::getDate));

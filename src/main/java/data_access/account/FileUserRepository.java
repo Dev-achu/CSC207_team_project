@@ -56,7 +56,7 @@ public class FileUserRepository implements UserRepository {
     }
     String wanted = username.trim();
     for (User user : users().values()) {
-      if (user.getUsername().equals(wanted)) {
+      if (user.getUsername().equalsIgnoreCase(wanted)) {
         return user;
       }
     }

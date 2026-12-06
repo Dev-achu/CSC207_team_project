@@ -80,11 +80,15 @@ class DatabaseUserRepositoryTest {
   }
 
   @Test
-  void usernamesAreCaseSensitive() {
+  void usernamesAreNotCaseSensitive() {
     DatabaseUserRepository repository = new DatabaseUserRepository(folder.resolve("users.db"));
     repository.save(new User("1", "alice", "hash"));
 
-    assertFalse(repository.existsByUsername("Alice"));
+    assertTrue(repository.existsByUsername("Alice"));
+    assertTrue(repository.existsByUsername("ALICE"));
+    assertEquals("1", repository.findByUsername("aLiCe").getId());
+    assertEquals("alice", repository.findByUsername("ALICE").getUsername());
+    assertFalse(repository.existsByUsername("alicia"));
   }
 
   @Test

@@ -88,8 +88,22 @@ public class DashboardView extends JPanel {
   private final AllocationBar allocationBar = new AllocationBar();
   private final JPanel allocationLegend = new JPanel(new FlowLayout(FlowLayout.LEADING, 14, 0));
 
+  /** Asset types the user can pick: what is shown, and the name sent to the use case. */
+  private static final String[] ASSET_TYPE_LABELS = {
+    "Auto-detect", "Stock", "Bond", "Commodity", "Cash"
+  };
+
+  private static final String[] ASSET_TYPE_NAMES = {"", "STOCK", "BOND", "COMMODITY", "CASH"};
+  private static final int CASH_INDEX = 4;
+  private static final String[] TRADE_SIDES = {"BUY", "SELL"};
+  private static final String[] CASH_SIDES = {"DEPOSIT", "WITHDRAW"};
+
+  private final JComboBox<String> assetTypeBox = new JComboBox<>(ASSET_TYPE_LABELS);
   private final JTextField tickerField = new JTextField(7);
-  private final JComboBox<String> typeBox = new JComboBox<>(new String[] {"BUY", "SELL"});
+  private final JComboBox<String> typeBox = new JComboBox<>(TRADE_SIDES);
+  private final JLabel typeCaption = AppStyle.caption("Buy or sell");
+  private final JLabel quantityCaption = AppStyle.caption("Quantity");
+  private final JLabel priceCaption = AppStyle.caption("Price per share");
   private final JTextField quantityField = new JTextField(6);
   private final TickerSuggestions tickerSuggestions =
       new TickerSuggestions(tickerField, () -> quantityField.requestFocusInWindow());
@@ -209,10 +223,14 @@ public class DashboardView extends JPanel {
     double quantity;
     double price;
     LocalDate date;
+    boolean cash = cashSelected();
     try {
       quantity = Double.parseDouble(quantityField.getText().trim());
     } catch (NumberFormatException e) {
-      showError("Quantity must be a number, like 10 or 2.5.");
+      showError(
+          cash
+              ? "Amount must be a number, like 500 or 1250.50."
+              : "Quantity must be a number, like 10 or 2.5.");
       return;
     }
     try {
@@ -228,14 +246,19 @@ public class DashboardView extends JPanel {
       return;
     }
     String ticker = tickerField.getText();
-    String type = (String) typeBox.getSelectedItem();
-    if (type == null) {
+    int sideIndex = typeBox.getSelectedIndex();
+    if (sideIndex < 0) {
       showError("Select a transaction type.");
       return;
     }
+    // A deposit is recorded as buying cash and a withdrawal as selling it.
+    String type = TRADE_SIDES[sideIndex];
+    String assetType = ASSET_TYPE_NAMES[Math.max(assetTypeBox.getSelectedIndex(), 0)];
     waitingForAdd = true;
     runMarketTask(
-        () -> addTransactionController.execute(username, ticker, type, quantity, price, date));
+        () ->
+            addTransactionController.execute(
+                username, ticker, type, quantity, price, date, assetType));
   }
 
   /** Asks the controller to show the logged-in user's current dashboard. */
@@ -382,6 +405,8 @@ public class DashboardView extends JPanel {
 
   private void resetForm() {
     tickerSuggestions.hide();
+    assetTypeBox.setSelectedIndex(0);
+    applyAssetType();
     tickerField.setText("");
     typeBox.setSelectedIndex(0);
     quantityField.setText("");
@@ -421,6 +446,33 @@ public class DashboardView extends JPanel {
     } catch (NumberFormatException e) {
       return Double.NEGATIVE_INFINITY;
     }
+  private boolean cashSelected() {
+    return assetTypeBox.getSelectedIndex() == CASH_INDEX;
+  }
+
+  /**
+   * Switches the form between trading a security and moving cash. Cash has no ticker and is always
+   * worth $1, so the user only enters an amount to deposit or withdraw.
+   */
+  private void applyAssetType() {
+    boolean cash = cashSelected();
+    boolean wasCash = CASH_SIDES[0].equals(typeBox.getItemAt(0));
+    if (cash == wasCash) {
+      return;
+    }
+    int side = Math.max(typeBox.getSelectedIndex(), 0);
+    typeBox.removeAllItems();
+    for (String item : cash ? CASH_SIDES : TRADE_SIDES) {
+      typeBox.addItem(item);
+    }
+    typeBox.setSelectedIndex(side);
+    typeCaption.setText(cash ? "Deposit or withdraw" : "Buy or sell");
+    quantityCaption.setText(cash ? "Amount ($)" : "Quantity");
+    priceCaption.setText(cash ? "Price" : "Price per share");
+    tickerField.setText(cash ? "CASH" : "");
+    priceField.setText(cash ? "1.00" : "");
+    tickerField.setEnabled(!cash);
+    priceField.setEnabled(!cash);
   }
 
   // ---- building the layout ----
@@ -502,6 +554,14 @@ public class DashboardView extends JPanel {
     dateField.setToolTipText("Trade date in YYYY-MM-DD format");
     refreshButton.setToolTipText("Fetch the latest market prices for your holdings");
     c.gridx = 5;
+    addLabelledField(fields, c, 0, AppStyle.caption("Asset type"), assetTypeBox, 0.9);
+    addLabelledField(fields, c, 1, AppStyle.caption("Ticker"), tickerField, 0.9);
+    addLabelledField(fields, c, 2, typeCaption, typeBox, 0.8);
+    addLabelledField(fields, c, 3, quantityCaption, quantityField, 0.8);
+    addLabelledField(fields, c, 4, priceCaption, priceField, 0.9);
+    addLabelledField(fields, c, 5, AppStyle.caption("Date (YYYY-MM-DD)"), dateField, 1.1);
+    assetTypeBox.addActionListener(e -> applyAssetType());
+    c.gridx = 6;
     c.gridy = 1;
     c.weightx = 0;
     c.insets = new Insets(0, 4, 0, 0);
@@ -597,10 +657,9 @@ public class DashboardView extends JPanel {
       JPanel panel,
       GridBagConstraints c,
       int column,
-      String text,
+      JLabel label,
       JComponent field,
       double weight) {
-    JLabel label = AppStyle.caption(text);
     label.setLabelFor(field);
     AppStyle.styleField(field);
     c.gridx = column;
@@ -627,6 +686,7 @@ public class DashboardView extends JPanel {
   /** Names let tests (and screen readers) find each component. */
   private void nameComponents() {
     userLabel.setName("dashboardUser");
+    assetTypeBox.setName("dashboardAssetType");
     tickerField.setName("dashboardTicker");
     typeBox.setName("dashboardType");
     quantityField.setName("dashboardQuantity");
