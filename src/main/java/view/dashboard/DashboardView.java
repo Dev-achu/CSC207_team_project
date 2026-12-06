@@ -21,8 +21,11 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.swing.BorderFactory;
@@ -41,6 +44,8 @@ import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
+import javax.swing.table.TableRowSorter;
+import view.TickerSuggestions;
 import view.common.AppStyle;
 import view.common.CardPanel;
 import view.common.SessionTask;
@@ -86,6 +91,8 @@ public class DashboardView extends JPanel {
   private final JTextField tickerField = new JTextField(7);
   private final JComboBox<String> typeBox = new JComboBox<>(new String[] {"BUY", "SELL"});
   private final JTextField quantityField = new JTextField(6);
+  private final TickerSuggestions tickerSuggestions =
+      new TickerSuggestions(tickerField, () -> quantityField.requestFocusInWindow());
   private final JTextField priceField = new JTextField(7);
   private final JTextField dateField = new JTextField(9);
   private final JButton addButton = new StyledButton("Add transaction", true);
@@ -148,6 +155,15 @@ public class DashboardView extends JPanel {
 
     addButton.addActionListener(e -> submitTransaction());
     refreshButton.addActionListener(e -> loadDashboard());
+    tickerField.addActionListener(
+        e -> {
+          if (!tickerSuggestions.acceptSelection()) {
+            quantityField.requestFocusInWindow();
+          }
+        });
+    quantityField.addActionListener(e -> priceField.requestFocusInWindow());
+    priceField.addActionListener(e -> submitTransaction());
+    dateField.addActionListener(e -> submitTransaction());
 
     dashboardViewModel.addPropertyChangeListener(
         e -> marketTask.publishForOwner(() -> show((DashboardState) e.getNewValue())));
@@ -365,11 +381,46 @@ public class DashboardView extends JPanel {
   }
 
   private void resetForm() {
+    tickerSuggestions.hide();
     tickerField.setText("");
     typeBox.setSelectedIndex(0);
     quantityField.setText("");
     priceField.setText("");
     dateField.setText(LocalDate.now().toString());
+  }
+
+  /** Pre-fills the transaction form from the double-clicked holding row. */
+  private void prefillFromSelectedHolding() {
+    int viewRow = holdingsTable.getSelectedRow();
+    if (viewRow < 0) {
+      return;
+    }
+    int modelRow = holdingsTable.convertRowIndexToModel(viewRow);
+    Object ticker = holdingsModel.getValueAt(modelRow, 0);
+    Object price = holdingsModel.getValueAt(modelRow, 3);
+    if (ticker != null) {
+      tickerSuggestions.hide();
+      tickerField.setText(String.valueOf(ticker));
+    }
+    if (price != null) {
+      String cleanedPrice = String.valueOf(price).replaceAll("[^0-9.\\-]", "");
+      if (!cleanedPrice.isEmpty()) {
+        priceField.setText(cleanedPrice);
+      }
+    }
+    quantityField.requestFocusInWindow();
+  }
+
+  private static double parseNumeric(Object value) {
+    if (value == null) {
+      return Double.NEGATIVE_INFINITY;
+    }
+    String cleaned = String.valueOf(value).replaceAll("[^0-9.\\-]", "");
+    try {
+      return Double.parseDouble(cleaned);
+    } catch (NumberFormatException e) {
+      return Double.NEGATIVE_INFINITY;
+    }
   }
 
   // ---- building the layout ----
@@ -445,6 +496,11 @@ public class DashboardView extends JPanel {
     addLabelledField(fields, c, 2, "Quantity", quantityField, 0.8);
     addLabelledField(fields, c, 3, "Price per share", priceField, 1.0);
     addLabelledField(fields, c, 4, "Date (YYYY-MM-DD)", dateField, 1.2);
+    tickerField.setToolTipText("Security ticker symbol, e.g. AAPL, MSFT, BND, RY.TRT");
+    quantityField.setToolTipText("Number of shares, e.g. 10 or 2.5");
+    priceField.setToolTipText("Execution price per share, e.g. 150.00");
+    dateField.setToolTipText("Trade date in YYYY-MM-DD format");
+    refreshButton.setToolTipText("Fetch the latest market prices for your holdings");
     c.gridx = 5;
     c.gridy = 1;
     c.weightx = 0;
@@ -462,11 +518,18 @@ public class DashboardView extends JPanel {
 
   private JPanel buildHoldings() {
     final CardPanel card = new CardPanel(new BorderLayout(0, 12));
+    JPanel headerRow = new JPanel(new BorderLayout());
+    headerRow.setOpaque(false);
     JLabel title = new JLabel("Holdings");
     title.setFont(AppStyle.CARD_TITLE);
     title.setForeground(AppStyle.TEXT);
     title.setLabelFor(holdingsTable);
-    card.add(title, BorderLayout.NORTH);
+    headerRow.add(title, BorderLayout.WEST);
+    JLabel tableHint = new JLabel("Click a column to sort  ·  Double-click a row to trade");
+    tableHint.setFont(AppStyle.SMALL);
+    tableHint.setForeground(AppStyle.MUTED);
+    headerRow.add(tableHint, BorderLayout.EAST);
+    card.add(headerRow, BorderLayout.NORTH);
 
     holdingsTable.setFont(AppStyle.BASE);
     holdingsTable.setRowHeight(30);
@@ -479,6 +542,22 @@ public class DashboardView extends JPanel {
     styleHeader(holdingsTable.getTableHeader());
     holdingsTable.setDefaultRenderer(Object.class, new HoldingCellRenderer());
     holdingsTable.setPreferredScrollableViewportSize(new Dimension(640, 6 * 30));
+
+    TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(holdingsModel);
+    Comparator<Object> numericComparator = Comparator.comparingDouble(DashboardView::parseNumeric);
+    sorter.setComparator(2, numericComparator);
+    sorter.setComparator(3, numericComparator);
+    sorter.setComparator(4, numericComparator);
+    holdingsTable.setRowSorter(sorter);
+    holdingsTable.addMouseListener(
+        new MouseAdapter() {
+          @Override
+          public void mouseClicked(MouseEvent e) {
+            if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
+              prefillFromSelectedHolding();
+            }
+          }
+        });
 
     JScrollPane scroll = new JScrollPane(holdingsTable);
     scroll.setColumnHeaderView(holdingsTable.getTableHeader());

@@ -23,7 +23,7 @@ import javax.swing.event.DocumentListener;
 import view.common.AppStyle;
 
 /** Offers common ticker shortcuts without making market-data requests while typing. */
-final class TickerSuggestions {
+public final class TickerSuggestions {
   private static final int MAX_RESULTS = 6;
   private static final List<String> TICKERS =
       List.of(
@@ -38,7 +38,7 @@ final class TickerSuggestions {
   private final JList<String> options = new JList<>();
 
   /** Connects the popup to ticker edits, keyboard navigation, and mouse selection. */
-  TickerSuggestions(JTextField input, Runnable search) {
+  public TickerSuggestions(JTextField input, Runnable search) {
     this.input = input;
     this.search = search;
     popup.setFocusable(false);
@@ -141,7 +141,7 @@ final class TickerSuggestions {
   }
 
   /** Searches for the highlighted ticker and reports whether a selection was accepted. */
-  boolean acceptSelection() {
+  public boolean acceptSelection() {
     String selected = options.getSelectedValue();
     if (!popup.isVisible() || selected == null) {
       return false;
@@ -153,7 +153,7 @@ final class TickerSuggestions {
   }
 
   /** Dismisses the suggestions popup. */
-  void hide() {
+  public void hide() {
     popup.setVisible(false);
   }
 

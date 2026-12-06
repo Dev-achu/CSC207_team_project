@@ -11,11 +11,17 @@ import interface_adapter.stock_lookup.StockLookupViewModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -30,6 +36,8 @@ import view.common.StyledButton;
 
 /** Displays stock lookup results and lets signed-in users record a buy in their portfolio. */
 public final class StockLookupView extends JPanel {
+  private static final String[] QUICK_TICKERS = {"AAPL", "MSFT", "NVDA", "SPY", "BND", "GLD"};
+
   private final StockLookupController lookupController;
   private final AddTransactionController transactionController;
   private final LoggedInViewModel session;
@@ -38,17 +46,19 @@ public final class StockLookupView extends JPanel {
   private final JTextField ticker = new JTextField(12);
   private final TickerSuggestions suggestions = new TickerSuggestions(ticker, this::lookUp);
   private final JButton search = new StyledButton("Look up", true);
+  private final List<JButton> quickTickerButtons = new ArrayList<>();
   private final JButton add = new StyledButton("Add to portfolio", false);
   private final JLabel security = new JLabel();
   private final JLabel quote = new JLabel();
   private final JLabel lookupStatus = new JLabel();
   private final JLabel portfolioStatus = new JLabel(" ");
   private final JTextArea holdings = new JTextArea(4, 40);
+  private final JScrollPane holdingsScroll = new JScrollPane(holdings);
   private final StockPriceChart chart = new StockPriceChart();
-  private final JPanel purchaseForm = new JPanel(new GridLayout(0, 2, 8, 6));
-  private final JTextField quantityField = new JTextField();
-  private final JTextField priceField = new JTextField();
-  private final JTextField dateField = new JTextField();
+  private final JPanel purchaseForm = new JPanel(new GridBagLayout());
+  private final JTextField quantityField = new JTextField(8);
+  private final JTextField priceField = new JTextField(9);
+  private final JTextField dateField = new JTextField(10);
 
   private StockLookupState currentResult;
   private volatile LoggedInState purchaseSession;
@@ -110,6 +120,7 @@ public final class StockLookupView extends JPanel {
                   updateUserLabel(session.getState());
                   purchaseForm.setVisible(false);
                   holdings.setText("");
+                  holdingsScroll.setVisible(false);
                   portfolioStatus.setText(" ");
                   updateButtons();
                 }));
@@ -156,9 +167,24 @@ public final class StockLookupView extends JPanel {
     JLabel tickerLabel = AppStyle.caption("TICKER");
     tickerLabel.setLabelFor(ticker);
     AppStyle.styleField(ticker);
+    ticker.setToolTipText("Type a ticker symbol (e.g. AAPL, SPY, RY.TRT) and press Enter");
     controls.add(tickerLabel);
     controls.add(ticker);
     controls.add(search);
+    controls.add(Box.createHorizontalStrut(6));
+    JLabel quickLabel = AppStyle.caption("QUICK:");
+    controls.add(quickLabel);
+    for (String symbol : QUICK_TICKERS) {
+      JButton chip = AppStyle.chipButton(symbol);
+      chip.setToolTipText("Look up " + symbol);
+      chip.addActionListener(
+          event -> {
+            ticker.setText(symbol);
+            lookUp();
+          });
+      quickTickerButtons.add(chip);
+      controls.add(chip);
+    }
     security.setFont(AppStyle.CARD_TITLE);
     security.setForeground(AppStyle.TEXT);
     quote.setFont(AppStyle.CARD_TITLE);
@@ -191,11 +217,19 @@ public final class StockLookupView extends JPanel {
     portfolioStatus.setForeground(AppStyle.TEXT);
     controls.add(add);
     controls.add(portfolioStatus);
+
     purchaseForm.setOpaque(false);
     purchaseForm.setVisible(false);
-    addFormField(purchaseForm, "Shares", quantityField);
-    addFormField(purchaseForm, "Price per share", priceField);
-    addFormField(purchaseForm, "Trade date (YYYY-MM-DD)", dateField);
+    GridBagConstraints c = new GridBagConstraints();
+    c.anchor = GridBagConstraints.LAST_LINE_START;
+    c.fill = GridBagConstraints.HORIZONTAL;
+    addFormField(purchaseForm, c, 0, "Shares", quantityField, 0.8);
+    addFormField(purchaseForm, c, 1, "Price per share", priceField, 1.0);
+    addFormField(purchaseForm, c, 2, "Trade date (YYYY-MM-DD)", dateField, 1.1);
+    quantityField.addActionListener(event -> recordPurchase());
+    priceField.addActionListener(event -> recordPurchase());
+    dateField.addActionListener(event -> recordPurchase());
+
     JButton record = new StyledButton("Record purchase", true);
     record.setName("lookupRecordPurchase");
     record.addActionListener(event -> recordPurchase());
@@ -206,8 +240,17 @@ public final class StockLookupView extends JPanel {
           portfolioStatus.setText(" ");
           add.requestFocusInWindow();
         });
-    purchaseForm.add(record);
-    purchaseForm.add(cancel);
+    JPanel formButtons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    formButtons.setOpaque(false);
+    formButtons.add(record);
+    formButtons.add(Box.createHorizontalStrut(8));
+    formButtons.add(cancel);
+    c.gridx = 3;
+    c.gridy = 1;
+    c.weightx = 0;
+    c.insets = new Insets(0, 4, 0, 0);
+    purchaseForm.add(formButtons, c);
+
     JPanel purchaseControls = new JPanel(new BorderLayout(0, 8));
     purchaseControls.setOpaque(false);
     purchaseControls.add(controls, BorderLayout.NORTH);
@@ -216,11 +259,12 @@ public final class StockLookupView extends JPanel {
     holdings.setFont(AppStyle.BASE);
     holdings.setForeground(AppStyle.TEXT);
     holdings.setBackground(Color.WHITE);
+    holdings.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
     holdings.getAccessibleContext().setAccessibleName("Portfolio holdings");
-    JScrollPane scroll = new JScrollPane(holdings);
-    scroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
+    holdingsScroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
+    holdingsScroll.setVisible(false);
     panel.add(purchaseControls, BorderLayout.NORTH);
-    panel.add(scroll, BorderLayout.CENTER);
+    panel.add(holdingsScroll, BorderLayout.CENTER);
     return panel;
   }
 
@@ -302,6 +346,9 @@ public final class StockLookupView extends JPanel {
     }
     holdings.setText(rows);
     holdings.setCaretPosition(0);
+    holdingsScroll.setVisible(!rows.isEmpty());
+    revalidate();
+    repaint();
   }
 
   /** Opens the buy form for the current quote. */
@@ -368,13 +415,25 @@ public final class StockLookupView extends JPanel {
     field.requestFocusInWindow();
   }
 
-  /** Adds a styled trade field and associates it with its accessible label. */
-  private void addFormField(JPanel form, String label, JTextField field) {
+  /** Adds a styled trade field with its caption above it. */
+  private void addFormField(
+      JPanel form,
+      GridBagConstraints c,
+      int column,
+      String label,
+      JTextField field,
+      double weight) {
     JLabel fieldLabel = AppStyle.caption(label);
     fieldLabel.setLabelFor(field);
     AppStyle.styleField(field);
-    form.add(fieldLabel);
-    form.add(field);
+    c.gridx = column;
+    c.weightx = weight;
+    c.gridy = 0;
+    c.insets = new Insets(0, 0, 4, 12);
+    form.add(fieldLabel, c);
+    c.gridy = 1;
+    c.insets = new Insets(0, 0, 0, 12);
+    form.add(field, c);
   }
 
   /** Runs work off Swing's event thread and restores the controls afterward. */
@@ -425,6 +484,9 @@ public final class StockLookupView extends JPanel {
     }
     ticker.setEnabled(!busy);
     search.setEnabled(!busy);
+    for (JButton chip : quickTickerButtons) {
+      chip.setEnabled(!busy);
+    }
     add.setEnabled(!busy && currentResult.hasResult() && session.getState().isLoggedIn());
   }
 }
