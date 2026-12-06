@@ -76,8 +76,7 @@ final class StockPriceChart extends JPanel {
     }
     int steps = Math.max(1, closes.size() - 1);
     double fraction = (double) (mouseX - LEFT) / (right - LEFT);
-    int nearest =
-        Math.max(0, Math.min(closes.size() - 1, (int) Math.round(fraction * steps)));
+    int nearest = Math.max(0, Math.min(closes.size() - 1, (int) Math.round(fraction * steps)));
     if (nearest != hoveredIndex) {
       hoveredIndex = nearest;
       repaint();
@@ -150,11 +149,7 @@ final class StockPriceChart extends JPanel {
       double pct = (end - start) / start * 100.0;
       summary =
           String.format(
-              Locale.ROOT,
-              "Low: %,.2f  ·  High: %,.2f  ·  Change: %+.2f%%",
-              rawLow,
-              rawHigh,
-              pct);
+              Locale.ROOT, "Low: %,.2f  ·  High: %,.2f  ·  Change: %+.2f%%", rawLow, rawHigh, pct);
     } else {
       summary = String.format(Locale.ROOT, "Low: %,.2f  ·  High: %,.2f", rawLow, rawHigh);
     }

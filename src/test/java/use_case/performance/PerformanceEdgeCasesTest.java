@@ -68,8 +68,7 @@ class PerformanceEdgeCasesTest {
         new Transaction("1", apple, TransactionType.BUY, 10, 100, LocalDate.of(2025, 3, 1)));
     portfolio.addTransaction(
         new Transaction("2", apple, TransactionType.SELL, 5, 100, LocalDate.of(2025, 2, 1)));
-    portfolio.addTransaction(
-        new Transaction("3", apple, TransactionType.BUY, 10, 100, START));
+    portfolio.addTransaction(new Transaction("3", apple, TransactionType.BUY, 10, 100, START));
     repo.save(portfolio);
 
     PerformanceOutputData[] captured = new PerformanceOutputData[1];
@@ -77,10 +76,7 @@ class PerformanceEdgeCasesTest {
         new PerformanceInteractor(
             repo,
             stubMarket(
-                List.of(
-                    new PricePoint(apple, START, 100),
-                    new PricePoint(apple, END, 120)),
-                false),
+                List.of(new PricePoint(apple, START, 100), new PricePoint(apple, END, 120)), false),
             cpi(300, 306),
             capturingPresenter(captured, new String[1]));
 
@@ -139,8 +135,7 @@ class PerformanceEdgeCasesTest {
         new PerformanceInteractor(
             repo,
             stubMarket(
-                List.of(new PricePoint(apple, START, 100), new PricePoint(apple, END, 120)),
-                false),
+                List.of(new PricePoint(apple, START, 100), new PricePoint(apple, END, 120)), false),
             cpi(300, 306),
             capturingPresenter(captured, error));
 
@@ -164,7 +159,10 @@ class PerformanceEdgeCasesTest {
     String[] error = new String[1];
     PerformanceInteractor interactor =
         new PerformanceInteractor(
-            repo, stubMarket(List.of(), false), cpi(300, 306), capturingPresenter(new PerformanceOutputData[1], error));
+            repo,
+            stubMarket(List.of(), false),
+            cpi(300, 306),
+            capturingPresenter(new PerformanceOutputData[1], error));
 
     interactor.execute(new PerformanceInputData("alice", START, END, "SPY"));
 
@@ -265,8 +263,7 @@ class PerformanceEdgeCasesTest {
         new PerformanceInteractor(
             repo,
             stubMarket(
-                List.of(new PricePoint(apple, START, 100), new PricePoint(apple, END, 80)),
-                false),
+                List.of(new PricePoint(apple, START, 100), new PricePoint(apple, END, 80)), false),
             cpi(300, 306),
             capturingPresenter(captured, error));
 

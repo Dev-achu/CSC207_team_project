@@ -125,8 +125,7 @@ class StockLookupInteractorTest {
 
     assertEquals("ABCDEFGHIJKLMNOPQRSTUVWX", presenter.successData.getTicker());
     assertEquals(
-        "Showing cached data. Provider unavailable.",
-        presenter.successData.getDataNotice());
+        "Showing cached data. Provider unavailable.", presenter.successData.getDataNotice());
   }
 
   private StockLookupDataAccessInterface.Result marketData(String ticker) {

@@ -59,16 +59,13 @@ class EntityEdgeCasesTest {
     assertThrows(
         IllegalArgumentException.class,
         () ->
-            new Transaction(
-                "1", apple, TransactionType.BUY, Double.POSITIVE_INFINITY, 100, date));
+            new Transaction("1", apple, TransactionType.BUY, Double.POSITIVE_INFINITY, 100, date));
     assertThrows(
         IllegalArgumentException.class,
         () -> new Transaction("1", apple, TransactionType.BUY, 1, Double.NaN, date));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new Transaction(
-                "1", apple, TransactionType.BUY, 1, Double.POSITIVE_INFINITY, date));
+        () -> new Transaction("1", apple, TransactionType.BUY, 1, Double.POSITIVE_INFINITY, date));
   }
 
   @Test
@@ -115,8 +112,7 @@ class EntityEdgeCasesTest {
     assertEquals(15.0, holding.getQuantity(), 1e-9);
     assertEquals(150.0, holding.getAverageCost(), 1e-9);
     assertEquals(3000.0, holding.getMarketValue(200), 1e-9);
-    assertThrows(
-        UnsupportedOperationException.class, () -> portfolio.getTransactions().clear());
+    assertThrows(UnsupportedOperationException.class, () -> portfolio.getTransactions().clear());
     assertThrows(UnsupportedOperationException.class, () -> portfolio.getHoldings().clear());
   }
 
@@ -137,8 +133,7 @@ class EntityEdgeCasesTest {
         IllegalArgumentException.class,
         () -> RebalanceAction.forHolding(null, TransactionType.BUY, 100, 50));
     assertThrows(
-        IllegalArgumentException.class,
-        () -> RebalanceAction.forHolding(apple, null, 100, 50));
+        IllegalArgumentException.class, () -> RebalanceAction.forHolding(apple, null, 100, 50));
     assertThrows(
         IllegalArgumentException.class,
         () -> RebalanceAction.forHolding(apple, TransactionType.BUY, 100, 0));
@@ -161,10 +156,8 @@ class EntityEdgeCasesTest {
     assertEquals(0.2, plan.getMaxAbsoluteDrift(), 1e-9);
     assertEquals(1, plan.getAssetClassActions().size());
     assertEquals(1, plan.getHoldingActions().size());
-    assertThrows(
-        UnsupportedOperationException.class, () -> plan.getAssetClassActions().clear());
-    assertThrows(
-        UnsupportedOperationException.class, () -> plan.getHoldingActions().clear());
+    assertThrows(UnsupportedOperationException.class, () -> plan.getAssetClassActions().clear());
+    assertThrows(UnsupportedOperationException.class, () -> plan.getHoldingActions().clear());
   }
 
   @Test

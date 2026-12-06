@@ -69,11 +69,11 @@ class MarketHistoryImportTest {
 
     Path badHeader = tempDir.resolve("bad-header.tsv");
     Files.writeString(badHeader, "symbol\tdate\tclose\tretrieved\n");
-    assertThrows(
-        IOException.class, () -> MarketHistoryImport.importFile(cache, "Feed", badHeader));
+    assertThrows(IOException.class, () -> MarketHistoryImport.importFile(cache, "Feed", badHeader));
 
     Path badCols = tempDir.resolve("bad-cols.tsv");
-    Files.writeString(badCols, "ticker\ttrading_date\tclose\tretrieved_at\nAAPL\t2026-01-05\t100\n");
+    Files.writeString(
+        badCols, "ticker\ttrading_date\tclose\tretrieved_at\nAAPL\t2026-01-05\t100\n");
     assertThrows(IOException.class, () -> MarketHistoryImport.importFile(cache, "Feed", badCols));
 
     Path futureTrade = tempDir.resolve("future.tsv");
@@ -119,7 +119,8 @@ class MarketHistoryImportTest {
     Path empty = tempDir.resolve("empty.csv");
     Files.writeString(empty, "");
     assertThrows(
-        IOException.class, () -> MarketHistoryImport.importYahooCsv(cache, "AAPL", empty, retrieved));
+        IOException.class,
+        () -> MarketHistoryImport.importYahooCsv(cache, "AAPL", empty, retrieved));
 
     Path noUsable = tempDir.resolve("no-usable.csv");
     Files.writeString(noUsable, "Date,Close\n2026-01-05,null\n");
