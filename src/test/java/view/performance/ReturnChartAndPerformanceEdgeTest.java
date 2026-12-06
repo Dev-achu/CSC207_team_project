@@ -75,7 +75,10 @@ class ReturnChartAndPerformanceEdgeTest {
     LoggedInViewModel session = new LoggedInViewModel();
 
     PerformanceView view =
-        onEdt(() -> PerformanceApp.createView(repo, demo, new DemoInflationDataGateway(today), session));
+        onEdt(
+            () ->
+                PerformanceApp.createView(
+                    repo, demo, new DemoInflationDataGateway(today), session));
 
     // Clicking Compare while logged out shows a clear message.
     onEdt(
@@ -83,7 +86,8 @@ class ReturnChartAndPerformanceEdgeTest {
           ((AbstractButton) find(view, "performanceCompareButton")).doClick();
           return null;
         });
-    assertEquals("Please log in to compare your performance.", labelText(view, "performanceMessage"));
+    assertEquals(
+        "Please log in to compare your performance.", labelText(view, "performanceMessage"));
 
     // Log in and test invalid end date format.
     onEdt(

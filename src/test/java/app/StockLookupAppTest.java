@@ -119,7 +119,8 @@ class StockLookupAppTest {
               find(view.get(), JLabel.class, label -> label.getText().startsWith("Latest close:"));
           assertEquals("Latest close: 190.00 (2026-01-05)", latest.getText());
           assertNull(
-              findOrNull(view.get(), JLabel.class, label -> "lookupMetrics".equals(label.getName())));
+              findOrNull(
+                  view.get(), JLabel.class, label -> "lookupMetrics".equals(label.getName())));
 
           JButton search =
               find(view.get(), JButton.class, button -> button.getText().equals("Look up"));

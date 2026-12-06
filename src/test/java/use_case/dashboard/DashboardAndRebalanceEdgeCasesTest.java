@@ -110,8 +110,7 @@ class DashboardAndRebalanceEdgeCasesTest {
     AddTransactionInteractor interactor =
         new AddTransactionInteractor(repo, market, new DashboardPresenter(vm));
 
-    interactor.execute(
-        new AddTransactionInputData("alice", "AAPL", null, 5, 100, TRADE_DATE));
+    interactor.execute(new AddTransactionInputData("alice", "AAPL", null, 5, 100, TRADE_DATE));
     assertEquals("Select a transaction type.", vm.getState().getError());
 
     interactor.execute(

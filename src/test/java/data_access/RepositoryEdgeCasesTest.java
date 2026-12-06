@@ -53,8 +53,7 @@ class RepositoryEdgeCasesTest {
     FileUserRepository unwritable = new FileUserRepository(dirAsFile);
 
     assertThrows(
-        UserDataAccessException.class,
-        () -> unwritable.save(new User("u1", "alice", "hash")));
+        UserDataAccessException.class, () -> unwritable.save(new User("u1", "alice", "hash")));
     // Failed save must NOT leak the unsaved user into the in-memory cache.
     assertThrows(UserDataAccessException.class, () -> unwritable.findByUsername("alice"));
 
@@ -117,8 +116,10 @@ class RepositoryEdgeCasesTest {
     assertEquals("XIU", demo.findSecurity("XIU.TRT").getTicker());
     assertEquals(38.0, demo.getCurrentPrice("xiu.to"), 1e-6);
     assertEquals(38.0, demo.priceOn("XIU.TRT", today), 1e-6);
-    assertEquals("S&P 500", demo.getBenchmarkSeries("S&P 500", today.minusDays(14), today).getName());
-    assertEquals("S&P/TSX 60", demo.getBenchmarkSeries("TSX", today.minusDays(14), today).getName());
+    assertEquals(
+        "S&P 500", demo.getBenchmarkSeries("S&P 500", today.minusDays(14), today).getName());
+    assertEquals(
+        "S&P/TSX 60", demo.getBenchmarkSeries("TSX", today.minusDays(14), today).getName());
 
     // Reversed or null ranges must return empty/null rather than throwing or returning a point.
     assertTrue(demo.getPriceHistory("AAPL", today, today.minusDays(1)).isEmpty());

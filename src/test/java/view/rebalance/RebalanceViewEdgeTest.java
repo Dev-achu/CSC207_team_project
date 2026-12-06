@@ -42,7 +42,8 @@ class RebalanceViewEdgeTest {
           return null;
         });
     String negTotal = labelText(view, "rebalanceTargetTotal");
-    assertFalse(negTotal.contains("ready"), "Negative targets must not be marked ready: " + negTotal);
+    assertFalse(
+        negTotal.contains("ready"), "Negative targets must not be marked ready: " + negTotal);
     assertTrue(negTotal.contains("cannot be negative"));
 
     // 100.004 should format cleanly as "100%", NOT "100.%".
