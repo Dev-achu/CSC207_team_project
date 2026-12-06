@@ -29,9 +29,32 @@ public class AddTransactionController {
    */
   public void execute(
       String username, String ticker, String type, double quantity, double price, LocalDate date) {
+    execute(username, ticker, type, quantity, price, date, "");
+  }
+
+  /**
+   * Adds a transaction whose asset class the user chose, such as a commodity or a cash deposit.
+   *
+   * @param username the logged-in user's username
+   * @param ticker the ticker typed by the user (ignored for cash)
+   * @param type "BUY" or "SELL" (any case); for cash, BUY deposits and SELL withdraws
+   * @param quantity the number of shares, or the dollar amount for cash
+   * @param price the price per share (ignored for cash)
+   * @param date the trade date
+   * @param assetClass "STOCK", "BOND", "COMMODITY" or "CASH", or "" to detect it from the ticker
+   */
+  public void execute(
+      String username,
+      String ticker,
+      String type,
+      double quantity,
+      double price,
+      LocalDate date,
+      String assetClass) {
     TransactionType transactionType = TransactionType.valueOf(type.trim().toUpperCase());
     AddTransactionInputData inputData =
-        new AddTransactionInputData(username, ticker, transactionType, quantity, price, date);
+        new AddTransactionInputData(
+            username, ticker, transactionType, quantity, price, date, assetClass);
     addTransactionInteractor.execute(inputData);
   }
 }

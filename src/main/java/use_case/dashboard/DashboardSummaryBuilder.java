@@ -3,7 +3,11 @@ package use_case.dashboard;
 import entity.AssetClass;
 import entity.Holding;
 import entity.Portfolio;
+<<<<<<< HEAD
 import entity.Transaction;
+=======
+import entity.Security;
+>>>>>>> main
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -37,6 +41,10 @@ final class DashboardSummaryBuilder {
     List<String> stalePriceTickers = new ArrayList<>();
     for (Holding holding : portfolio.getHoldings()) {
       String ticker = holding.getSecurity().getTicker();
+      if (holding.getSecurity().isCash()) {
+        prices.put(ticker, Security.CASH_PRICE);
+        continue;
+      }
       try {
         MarketPriceSource.Price price = stockDataAccess.getMarketPrice(ticker);
         prices.put(ticker, price.close);

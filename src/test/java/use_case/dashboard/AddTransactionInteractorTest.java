@@ -188,16 +188,28 @@ class AddTransactionInteractorTest {
     assertEquals("AAPL", presenter.successData.getStalePriceTickers().get(0));
   }
 
+<<<<<<< HEAD
   private RecordingPresenter runOn(
       String ticker, TransactionType type, double quantity, LocalDate date) {
     RecordingPresenter presenter = new RecordingPresenter();
     Clock today = Clock.fixed(DATE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
     new AddTransactionInteractor(repository, stockData, presenter, today)
         .execute(new AddTransactionInputData("ryan", ticker, type, quantity, 100, date));
+=======
+  // ---- choosing the asset class: cash and commodities ----
+
+  private RecordingPresenter runAs(
+      String assetClass, String ticker, TransactionType type, double quantity, double price) {
+    RecordingPresenter presenter = new RecordingPresenter();
+    new AddTransactionInteractor(repository, stockData, presenter)
+        .execute(
+            new AddTransactionInputData("ryan", ticker, type, quantity, price, DATE, assetClass));
+>>>>>>> main
     return presenter;
   }
 
   @Test
+<<<<<<< HEAD
   void aTradeDatedInTheFutureFails() {
     RecordingPresenter presenter = runOn("AAPL", TransactionType.BUY, 1, DATE.plusDays(1));
 
@@ -233,10 +245,77 @@ class AddTransactionInteractorTest {
     assertEquals(
         "Cannot sell 5 AAPL on 2026-03-01: your later sells already use those shares "
             + "(you can sell at most 2 on that date).",
+=======
+  void depositingCashNeedsNoTickerLookupAndIsWorthOneDollarPerUnit() {
+    // The stub knows no "CASH" ticker and has no price for it: cash must not need either.
+    RecordingPresenter presenter = runAs("CASH", "", TransactionType.BUY, 500, 0);
+
+    assertNull(presenter.failMessage);
+    assertEquals(500, presenter.successData.getTotalValue(), DELTA);
+    assertEquals(1.0, presenter.successData.getAllocation().get("CASH"), DELTA);
+    HoldingSummary cash = presenter.successData.getHoldings().get(0);
+    assertEquals("CASH", cash.getTicker());
+    assertEquals("CASH", cash.getAssetClass());
+    assertEquals(1.0, cash.getPrice(), DELTA);
+    assertTrue(presenter.successData.getStalePriceTickers().isEmpty());
+  }
+
+  @Test
+  void cashSitsBesideOtherHoldingsInTheAllocation() {
+    run("AAPL", TransactionType.BUY, 10, 150); // $1,500 of stock
+    RecordingPresenter presenter = runAs("CASH", "CASH", TransactionType.BUY, 500, 1);
+
+    assertEquals(2000, presenter.successData.getTotalValue(), DELTA);
+    assertEquals(0.25, presenter.successData.getAllocation().get("CASH"), DELTA);
+  }
+
+  @Test
+  void withdrawingCashLowersTheBalance() {
+    runAs("CASH", "", TransactionType.BUY, 500, 1);
+
+    RecordingPresenter presenter = runAs("CASH", "", TransactionType.SELL, 200, 1);
+
+    assertEquals(300, presenter.successData.getTotalValue(), DELTA);
+  }
+
+  @Test
+  void withdrawingMoreCashThanHeldFails() {
+    runAs("CASH", "", TransactionType.BUY, 100, 1);
+
+    RecordingPresenter presenter = runAs("CASH", "", TransactionType.SELL, 250, 1);
+
+    assertEquals("Cannot withdraw $250.00: you only have $100.00 in cash.", presenter.failMessage);
+  }
+
+  @Test
+  void cashAmountMustBePositive() {
+    RecordingPresenter presenter = runAs("CASH", "", TransactionType.BUY, 0, 1);
+
+    assertEquals("Amount must be greater than 0.", presenter.failMessage);
+  }
+
+  @Test
+  void chosenAssetClassOverridesTheDetectedOne() {
+    stockData.add(new Security("PHYS", "Sprott Physical Gold Trust", AssetClass.STOCK), 20);
+
+    RecordingPresenter presenter = runAs("COMMODITY", "PHYS", TransactionType.BUY, 10, 20);
+
+    assertEquals("COMMODITY", presenter.successData.getHoldings().get(0).getAssetClass());
+    assertEquals(1.0, presenter.successData.getAllocation().get("COMMODITY"), DELTA);
+  }
+
+  @Test
+  void unknownAssetClassFails() {
+    RecordingPresenter presenter = runAs("CRYPTO", "AAPL", TransactionType.BUY, 1, 100);
+
+    assertEquals(
+        "Unknown asset class: CRYPTO. Use one of STOCK, BOND, COMMODITY, CASH.",
+>>>>>>> main
         presenter.failMessage);
   }
 
   @Test
+<<<<<<< HEAD
   void aMissingTickerIsReportedFirst() {
     RecordingPresenter presenter = run("  ", TransactionType.BUY, 1, 100);
 
@@ -259,5 +338,15 @@ class AddTransactionInteractorTest {
     assertEquals("BND", presenter.successData.getTransactions().get(0).getTicker());
     assertEquals(500, presenter.successData.getTransactions().get(0).getTotal(), DELTA);
     assertEquals("AAPL", presenter.successData.getTransactions().get(1).getTicker());
+=======
+  void cashCanBeAddedToACanadianPortfolio() {
+    stockData.add(new Security("XIU.TO", "iShares S&P/TSX 60", AssetClass.STOCK), 38);
+    run("XIU.TO", TransactionType.BUY, 10, 38);
+
+    RecordingPresenter presenter = runAs("CASH", "", TransactionType.BUY, 100, 1);
+
+    assertNull(presenter.failMessage);
+    assertEquals(480, presenter.successData.getTotalValue(), DELTA);
+>>>>>>> main
   }
 }
