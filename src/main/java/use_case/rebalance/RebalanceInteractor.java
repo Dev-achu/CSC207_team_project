@@ -108,6 +108,11 @@ public class RebalanceInteractor implements RebalanceInputBoundary {
     List<String> stalePriceTickers = new ArrayList<>();
     for (Holding holding : portfolio.getHoldings()) {
       String ticker = holding.getSecurity().getTicker();
+      if (holding.getSecurity().isCash()) {
+        // Cash is worth its face value, so it never needs (or waits for) a market price.
+        prices.put(ticker, entity.Security.CASH_PRICE);
+        continue;
+      }
       try {
         use_case.MarketPriceSource.Price price = stockDataAccess.getMarketPrice(ticker);
         prices.put(ticker, price.close);

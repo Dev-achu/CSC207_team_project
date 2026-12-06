@@ -7,6 +7,12 @@ import java.util.Objects;
  * same ticker.
  */
 public class Security {
+  /** The ticker used for uninvested cash held in a portfolio. */
+  public static final String CASH_TICKER = "CASH";
+
+  /** Cash is always worth its face value: one unit is one dollar. */
+  public static final double CASH_PRICE = 1.0;
+
   private final String ticker;
   private final String name;
   private final AssetClass assetClass;
@@ -29,6 +35,31 @@ public class Security {
     this.ticker = ticker.trim().toUpperCase();
     this.name = name;
     this.assetClass = assetClass;
+  }
+
+  /**
+   * Returns the security that represents uninvested cash. Its quantity is a dollar amount and its
+   * price is always {@link #CASH_PRICE}.
+   *
+   * @return the cash security
+   */
+  public static Security cash() {
+    return new Security(CASH_TICKER, "Cash", AssetClass.CASH);
+  }
+
+  /**
+   * Returns whether a ticker names uninvested cash.
+   *
+   * @param ticker the ticker to check; may be null
+   * @return true for "CASH" in any case
+   */
+  public static boolean isCashTicker(String ticker) {
+    return ticker != null && CASH_TICKER.equalsIgnoreCase(ticker.strip());
+  }
+
+  /** Returns whether this security is uninvested cash, which never needs a market price. */
+  public boolean isCash() {
+    return CASH_TICKER.equals(ticker);
   }
 
   public String getTicker() {

@@ -363,7 +363,8 @@ public class RebalanceView extends JPanel {
         "You have no "
             + String.join(" or ", classesWithoutHoldings)
             + " holdings yet, so there is no security to split that trade across."
-            + " Use Stock Lookup to choose one.");
+            + " On the Dashboard, set Asset type to Cash to deposit money, or to Commodity"
+            + " to add a commodity fund such as GLD.");
     unheldNote.setVisible(!classesWithoutHoldings.isEmpty());
 
     noTradesLabel.setText(

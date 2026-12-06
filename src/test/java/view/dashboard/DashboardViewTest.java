@@ -163,6 +163,56 @@ class DashboardViewTest {
   }
 
   @Test
+  void choosingCashTurnsTheFormIntoADeposit() {
+    logIn("ryan");
+
+    chooseAssetType("Cash");
+
+    assertEquals("CASH", field("dashboardTicker").getText());
+    assertFalse(onEdt(() -> field("dashboardTicker").isEnabled()));
+    assertEquals("1.00", field("dashboardPrice").getText());
+    assertEquals("DEPOSIT", onEdt(() -> ((JComboBox<?>) find("dashboardType")).getItemAt(0)));
+  }
+
+  @Test
+  void depositingCashAddsACashHolding() {
+    logIn("ryan");
+    addTransaction("AAPL", "BUY", "10", "150", "2026-11-20"); // 10 * 190 = 1900
+
+    chooseAssetType("Cash");
+    addTransaction("CASH", "DEPOSIT", "100", "1.00", "2026-11-21");
+
+    assertEquals("$2,000.00", text("dashboardTotal"));
+    assertEquals("STOCK 95.0%   CASH 5.0%", allocation());
+    assertTrue(holdingRow(1).startsWith("CASH | CASH | 100 | $1.00 | $100.00"), holdingRow(1));
+    // The form goes back to normal trades afterwards.
+    assertTrue(onEdt(() -> field("dashboardTicker").isEnabled()));
+  }
+
+  @Test
+  void withdrawingMoreCashThanHeldShowsError() {
+    logIn("ryan");
+    chooseAssetType("Cash");
+    addTransaction("CASH", "DEPOSIT", "50", "1.00", "2026-11-20");
+
+    chooseAssetType("Cash");
+    addTransaction("CASH", "WITHDRAW", "80", "1.00", "2026-11-21");
+
+    assertEquals("Cannot withdraw $80.00: you only have $50.00 in cash.", text("dashboardMessage"));
+  }
+
+  @Test
+  void addingACommodityShowsItAsACommodity() {
+    logIn("ryan");
+
+    chooseAssetType("Commodity");
+    addTransaction("GLD", "BUY", "2", "230", "2026-11-20"); // 2 * 240 = 480
+
+    assertEquals("COMMODITY 100.0%", allocation());
+    assertTrue(holdingRow(0).startsWith("GLD | COMMODITY | 2"), holdingRow(0));
+  }
+
+  @Test
   void addingWhileLoggedOutShowsError() {
     addTransaction("AAPL", "BUY", "1", "150", "2026-11-20");
 
@@ -193,6 +243,14 @@ class DashboardViewTest {
           field("dashboardPrice").setText(price);
           field("dashboardDate").setText(date);
           ((AbstractButton) find("dashboardAddButton")).doClick();
+          return null;
+        });
+  }
+
+  private void chooseAssetType(String label) {
+    onEdt(
+        () -> {
+          ((JComboBox<?>) find("dashboardAssetType")).setSelectedItem(label);
           return null;
         });
   }
