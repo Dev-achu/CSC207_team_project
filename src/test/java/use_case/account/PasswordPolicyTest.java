@@ -27,8 +27,10 @@ class PasswordPolicyTest {
     assertEquals(List.of("Password must not be empty."), policy.validate(""));
     assertEquals(List.of("Password must not be only spaces."), policy.validate("        "));
     assertEquals(List.of("Password must be at least 8 characters long."), policy.validate("abc1"));
-    assertEquals(List.of("Password must contain at least one letter."), policy.validate("12345678"));
-    assertEquals(List.of("Password must contain at least one number."), policy.validate("abcdefgh"));
+    assertEquals(
+        List.of("Password must contain at least one letter."), policy.validate("12345678"));
+    assertEquals(
+        List.of("Password must contain at least one number."), policy.validate("abcdefgh"));
   }
 
   @Test
@@ -56,7 +58,8 @@ class PasswordPolicyTest {
     PasswordPolicy shortPolicy = new PasswordPolicy(4);
 
     assertTrue(shortPolicy.isValid("ab12"));
-    assertEquals(List.of("Password must be at least 4 characters long."), shortPolicy.validate("a1"));
+    assertEquals(
+        List.of("Password must be at least 4 characters long."), shortPolicy.validate("a1"));
   }
 
   @Test

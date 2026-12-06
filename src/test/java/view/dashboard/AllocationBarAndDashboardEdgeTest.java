@@ -97,7 +97,8 @@ class AllocationBarAndDashboardEdgeTest {
     logOut(session);
     logIn(session, "bob");
 
-    assertEquals("Could not load your portfolio. Please try again.", labelText(view, "dashboardMessage"));
+    assertEquals(
+        "Could not load your portfolio. Please try again.", labelText(view, "dashboardMessage"));
     assertEquals("$0.00", labelText(view, "dashboardTotal"));
     assertEquals(0, onEdt(() -> ((JTable) find(view, "dashboardHoldings")).getRowCount()));
   }

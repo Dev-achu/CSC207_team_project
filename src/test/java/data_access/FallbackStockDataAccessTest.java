@@ -56,8 +56,7 @@ class FallbackStockDataAccessTest {
         new FallbackStockDataAccess(
             primary, new DemoStockDataAccess(TODAY), null, new DemoInflationDataGateway(TODAY));
 
-    StockDataException error =
-        assertThrows(StockDataException.class, () -> gateway.lookup("AAPL"));
+    StockDataException error = assertThrows(StockDataException.class, () -> gateway.lookup("AAPL"));
     assertTrue(error.getMessage().startsWith("Ticker not found:"));
   }
 

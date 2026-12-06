@@ -301,8 +301,7 @@ public class PerformanceView extends JPanel {
     presets.add(rangeChip("1M", () -> applyRange(LocalDate.now().minusMonths(1))));
     presets.add(rangeChip("3M", () -> applyRange(LocalDate.now().minusMonths(3))));
     presets.add(rangeChip("6M", () -> applyRange(LocalDate.now().minusMonths(6))));
-    presets.add(
-        rangeChip("YTD", () -> applyRange(LocalDate.of(LocalDate.now().getYear(), 1, 1))));
+    presets.add(rangeChip("YTD", () -> applyRange(LocalDate.of(LocalDate.now().getYear(), 1, 1))));
     presets.add(rangeChip("1Y", () -> applyRange(LocalDate.now().minusYears(1))));
     titleRow.add(presets, BorderLayout.EAST);
     card.add(titleRow, BorderLayout.NORTH);

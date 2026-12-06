@@ -233,8 +233,7 @@ public final class AlphaVantageStockDataAccess
       try {
         getMarketPrice(symbol);
         DatabaseMarketDataCache.Overview overview = savedOverview(symbol);
-        String name =
-            overview == null ? symbol : field(parseCachedOverview(overview), "Name");
+        String name = overview == null ? symbol : field(parseCachedOverview(overview), "Name");
         return new Security(ticker, name.isBlank() ? ticker : name, inferAssetClass(symbol, name));
       } catch (PriceUnavailableException failure) {
         if (isTickerNotFound(failure.getMessage())) {
