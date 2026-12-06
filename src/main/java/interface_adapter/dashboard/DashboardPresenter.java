@@ -1,5 +1,7 @@
 package interface_adapter.dashboard;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,6 +10,7 @@ import java.util.Map;
 import use_case.dashboard.AddTransactionOutputBoundary;
 import use_case.dashboard.AddTransactionOutputData;
 import use_case.dashboard.HoldingSummary;
+import use_case.dashboard.TransactionSummary;
 
 /** Turns the dashboard output data into display strings and updates the DashboardViewModel. */
 public class DashboardPresenter implements AddTransactionOutputBoundary {
@@ -51,6 +54,8 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
     state.setHoldingRows(rows);
 
     List<HoldingTableRow> table = new ArrayList<>();
+    double totalCost = 0;
+    double totalGain = 0;
     for (HoldingSummary holding : outputData.getHoldings()) {
       table.add(
           new HoldingTableRow(
@@ -58,9 +63,31 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
               holding.getAssetClass(),
               formatQuantity(holding.getQuantity()),
               formatMoney(holding.getPrice()),
-              formatMoney(holding.getMarketValue())));
+              formatMoney(holding.getMarketValue()),
+              formatMoney(holding.getAverageCost()),
+              formatGain(holding.getGain(), holding.getGainFraction())));
+      totalCost += holding.getCostBasis();
+      totalGain += holding.getGain();
     }
     state.setHoldingTable(table);
+    state.setTotalGain(
+        table.isEmpty() || !valuationNotice.isEmpty()
+            ? ""
+            : formatGain(totalGain, totalCost == 0 ? 0 : totalGain / totalCost));
+
+    List<TransactionTableRow> history = new ArrayList<>();
+    for (TransactionSummary trade : outputData.getTransactions()) {
+      history.add(
+          new TransactionTableRow(
+              trade.getId(),
+              trade.getDate().toString(),
+              trade.getType(),
+              trade.getTicker(),
+              formatQuantity(trade.getQuantity()),
+              formatMoney(trade.getPrice()),
+              formatMoney(trade.getTotal())));
+    }
+    state.setTransactionTable(history);
 
     if (!valuationNotice.isEmpty()) {
       state.setWarning(valuationNotice);
@@ -90,10 +117,28 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
     return String.format(Locale.CANADA, "$%,.2f", amount);
   }
 
-  private static String formatQuantity(double quantity) {
-    if (quantity == Math.floor(quantity)) {
-      return String.valueOf((long) quantity);
+  /**
+   * Formats a share count with thousands separators and at most 4 decimals, e.g. "1,250" or "2.5".
+   * A tiny non-zero amount shows as "<0.0001" rather than looking like 0.
+   */
+  static String formatQuantity(double quantity) {
+    if (quantity > 0 && quantity < 0.00005) {
+      return "<0.0001";
     }
-    return String.valueOf(quantity);
+    DecimalFormat format =
+        new DecimalFormat("#,##0.####", DecimalFormatSymbols.getInstance(Locale.CANADA));
+    return format.format(quantity);
+  }
+
+  /** Formats a gain or loss with its sign and percentage, e.g. "+$440.00 (+26.7%)". */
+  static String formatGain(double gain, double fraction) {
+    // Treat rounding noise as no change, so it never shows as "-$0.00".
+    if (Math.abs(gain) < 0.005) {
+      gain = 0;
+      fraction = 0;
+    }
+    String sign = gain < 0 ? "-" : "+";
+    return String.format(
+        Locale.CANADA, "%s$%,.2f (%s%.1f%%)", sign, Math.abs(gain), sign, Math.abs(fraction) * 100);
   }
 }

@@ -13,6 +13,7 @@ public class AddTransactionOutputData {
   private final List<HoldingSummary> holdings;
   private final List<String> stalePriceTickers;
   private final String valuationNotice;
+  private final List<TransactionSummary> transactions;
 
   /**
    * Creates the output data.
@@ -37,6 +38,27 @@ public class AddTransactionOutputData {
       List<HoldingSummary> holdings,
       List<String> stalePriceTickers,
       String valuationNotice) {
+    this(totalValue, allocation, holdings, stalePriceTickers, valuationNotice, List.of());
+  }
+
+  /**
+   * Creates the output data including the transaction history.
+   *
+   * @param totalValue the total market value of the portfolio
+   * @param allocation the fraction (0 to 1) of value in each asset class, keyed by asset class name
+   * @param holdings one summary per holding
+   * @param stalePriceTickers tickers valued with their last traded price
+   * @param valuationNotice why the portfolio cannot be valued, or "" if it can
+   * @param transactions every trade, newest first
+   */
+  public AddTransactionOutputData(
+      double totalValue,
+      Map<String, Double> allocation,
+      List<HoldingSummary> holdings,
+      List<String> stalePriceTickers,
+      String valuationNotice,
+      List<TransactionSummary> transactions) {
+    this.transactions = transactions;
     this.totalValue = totalValue;
     this.allocation = allocation;
     this.holdings = holdings;
@@ -63,5 +85,10 @@ public class AddTransactionOutputData {
 
   public List<String> getStalePriceTickers() {
     return stalePriceTickers;
+  }
+
+  /** Returns every trade in the portfolio, newest first. */
+  public List<TransactionSummary> getTransactions() {
+    return transactions;
   }
 }

@@ -16,7 +16,7 @@ import javax.swing.JButton;
  */
 public class StyledButton extends JButton {
   private static final int ARC = 10;
-  private final boolean primary;
+  private boolean primary;
 
   /**
    * Creates a button.
@@ -35,6 +35,17 @@ public class StyledButton extends JButton {
     setOpaque(false);
     setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
+  }
+
+  /**
+   * Switches between the filled and the outlined look, e.g. to mark the selected one of two toggle
+   * buttons.
+   *
+   * @param primary true for the filled blue look
+   */
+  public void setPrimary(boolean primary) {
+    this.primary = primary;
+    setEnabled(isEnabled());
   }
 
   @Override

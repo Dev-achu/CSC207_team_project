@@ -1,8 +1,8 @@
 package view.dashboard;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.DashboardApp;
@@ -86,9 +86,10 @@ class DashboardViewTest {
 
     assertEquals("$1,900.00", text("dashboardTotal"));
     assertEquals("STOCK 100.0%", allocation());
-    assertEquals("AAPL | STOCK | 10 | $190.00 | $1,900.00", holdingRow(0));
+    assertEquals(
+        "AAPL | STOCK | 10 | $150.00 | $190.00 | $1,900.00 | +$400.00 (+26.7%)", holdingRow(0));
     assertEquals("", field("dashboardTicker").getText());
-    assertFalse(onEdt(() -> find("dashboardMessage").isVisible()));
+    assertEquals("Bought 10 AAPL.", text("dashboardMessage"));
   }
 
   @Test
@@ -270,5 +271,39 @@ class DashboardViewTest {
       throw new IllegalStateException(e);
     }
     return result.get();
+  }
+
+  @Test
+  void onlyPlainNumbersAreAccepted() {
+    assertEquals(1250.5, DashboardView.parseNumber("1,250.5", false));
+    assertEquals(0.5, DashboardView.parseNumber(".5", false));
+    assertEquals(-5.0, DashboardView.parseNumber("-5", false));
+    assertEquals(99.95, DashboardView.parseNumber("$99.95", true));
+    assertNull(DashboardView.parseNumber("$99.95", false));
+    assertNull(DashboardView.parseNumber("1e9", false));
+    assertNull(DashboardView.parseNumber("NaN", false));
+    assertNull(DashboardView.parseNumber("Infinity", false));
+    assertNull(DashboardView.parseNumber("12,34", false));
+    assertNull(DashboardView.parseNumber("", false));
+  }
+
+  @Test
+  void aMissingTickerIsReportedBeforeTheOtherFields() {
+    logIn("ryan");
+
+    addTransaction("", "BUY", "", "", "2026-11-20");
+
+    assertEquals("Please enter a ticker, like AAPL.", text("dashboardMessage"));
+  }
+
+  @Test
+  void theHistoryListsEveryTrade() {
+    logIn("ryan");
+
+    addTransaction("AAPL", "BUY", "10", "150", "2026-11-20");
+    addTransaction("AAPL", "SELL", "4", "190", "2026-11-21");
+
+    assertEquals(2, onEdt(() -> ((javax.swing.JTable) find("dashboardHistory")).getRowCount()));
+    assertEquals("Sold 4 AAPL.", text("dashboardMessage"));
   }
 }

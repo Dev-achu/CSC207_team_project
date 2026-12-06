@@ -48,7 +48,7 @@ public class LoadDashboardInteractor implements LoadDashboardInputBoundary {
       presenter.prepareFailView("Could not load your portfolio. Please try again.");
       return;
     }
-    if (portfolio == null || portfolio.getHoldings().isEmpty()) {
+    if (portfolio == null || portfolio.getTransactions().isEmpty()) {
       presenter.prepareSuccessView(DashboardSummaryBuilder.empty());
       return;
     }
@@ -56,7 +56,7 @@ public class LoadDashboardInteractor implements LoadDashboardInputBoundary {
     // 3. Price every holding and send the dashboard to the presenter.
     if (PortfolioQuoteCurrency.mixesMarkets(
         portfolio.getHoldings().stream().map(holding -> holding.getSecurity().getTicker()))) {
-      presenter.prepareSuccessView(DashboardSummaryBuilder.mixedMarkets());
+      presenter.prepareSuccessView(DashboardSummaryBuilder.mixedMarkets(portfolio));
       return;
     }
     presenter.prepareSuccessView(DashboardSummaryBuilder.build(portfolio, stockDataAccess));

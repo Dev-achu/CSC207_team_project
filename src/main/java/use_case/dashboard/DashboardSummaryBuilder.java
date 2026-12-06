@@ -3,7 +3,9 @@ package use_case.dashboard;
 import entity.AssetClass;
 import entity.Holding;
 import entity.Portfolio;
+import entity.Transaction;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,7 +60,8 @@ final class DashboardSummaryBuilder {
               holding.getSecurity().getAssetClass().name(),
               holding.getQuantity(),
               price,
-              holding.getMarketValue(price)));
+              holding.getMarketValue(price),
+              holding.getAverageCost()));
     }
 
     double totalValue = portfolio.getTotalValue(prices);
@@ -67,7 +70,37 @@ final class DashboardSummaryBuilder {
       allocation.put(entry.getKey().name(), entry.getValue());
     }
 
-    return new AddTransactionOutputData(totalValue, allocation, summaries, stalePriceTickers);
+    return new AddTransactionOutputData(
+        totalValue, allocation, summaries, stalePriceTickers, "", history(portfolio));
+  }
+
+  /**
+   * Summarizes every trade in a portfolio, newest first. Trades on the same date keep the reverse
+   * of the order they were entered, so the latest entry is on top.
+   *
+   * @param portfolio the portfolio, or null for none
+   * @return the trade summaries
+   */
+  static List<TransactionSummary> history(Portfolio portfolio) {
+    List<TransactionSummary> trades = new ArrayList<>();
+    if (portfolio == null) {
+      return trades;
+    }
+    List<Transaction> entered = portfolio.getTransactions();
+    for (int i = entered.size() - 1; i >= 0; i--) {
+      Transaction t = entered.get(i);
+      trades.add(
+          new TransactionSummary(
+              t.getId(),
+              t.getDate(),
+              t.getType().name(),
+              t.getSecurity().getTicker(),
+              t.getQuantity(),
+              t.getPrice()));
+    }
+    // A stable sort keeps the newest-entered-first order within one date.
+    trades.sort(Comparator.comparing(TransactionSummary::getDate).reversed());
+    return trades;
   }
 
   /**
@@ -80,9 +113,20 @@ final class DashboardSummaryBuilder {
         0, new LinkedHashMap<>(), new ArrayList<>(), new ArrayList<>());
   }
 
-  /** Reports an unavailable total while still allowing a trade to have succeeded. */
-  static AddTransactionOutputData mixedMarkets() {
+  /**
+   * Reports an unavailable total while still allowing a trade to have succeeded. The history is
+   * still shown, so the user can delete the trade that mixed the markets.
+   *
+   * @param portfolio the portfolio whose trades to list
+   * @return an output with no total, no holdings and the full history
+   */
+  static AddTransactionOutputData mixedMarkets(Portfolio portfolio) {
     return new AddTransactionOutputData(
-        0, Map.of(), List.of(), List.of(), PortfolioQuoteCurrency.MIXED_MARKETS);
+        0,
+        Map.of(),
+        List.of(),
+        List.of(),
+        PortfolioQuoteCurrency.MIXED_MARKETS,
+        history(portfolio));
   }
 }

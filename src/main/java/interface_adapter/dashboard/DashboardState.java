@@ -12,6 +12,8 @@ public class DashboardState {
   private List<String> holdingRows = new ArrayList<>();
   private List<HoldingTableRow> holdingTable = new ArrayList<>();
   private Map<String, Double> allocationPercentages = new LinkedHashMap<>();
+  private List<TransactionTableRow> transactionTable = new ArrayList<>();
+  private String totalGain = "";
   private String warning = "";
   private String error = "";
 
@@ -79,5 +81,26 @@ public class DashboardState {
 
   public void setAllocationPercentages(Map<String, Double> allocationPercentages) {
     this.allocationPercentages = allocationPercentages;
+  }
+
+  /** Returns one formatted row per past trade, newest first. */
+  public List<TransactionTableRow> getTransactionTable() {
+    return transactionTable;
+  }
+
+  public void setTransactionTable(List<TransactionTableRow> transactionTable) {
+    this.transactionTable = transactionTable;
+  }
+
+  /**
+   * Returns the gain or loss on everything still held, e.g. "+$1,240.00 (+18.2%)", or "" when there
+   * is nothing to report.
+   */
+  public String getTotalGain() {
+    return totalGain;
+  }
+
+  public void setTotalGain(String totalGain) {
+    this.totalGain = totalGain;
   }
 }
