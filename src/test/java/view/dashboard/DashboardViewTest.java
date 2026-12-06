@@ -1,6 +1,7 @@
 package view.dashboard;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -185,7 +186,8 @@ class DashboardViewTest {
 
     assertEquals("$2,000.00", text("dashboardTotal"));
     assertEquals("STOCK 95.0%   CASH 5.0%", allocation());
-    assertTrue(holdingRow(1).startsWith("CASH | CASH | 100 | $1.00 | $100.00"), holdingRow(1));
+    assertTrue(
+        holdingRow(1).startsWith("CASH | CASH | 100 | $1.00 | $1.00 | $100.00"), holdingRow(1));
     // The form goes back to normal trades afterwards.
     assertTrue(onEdt(() -> field("dashboardTicker").isEnabled()));
   }

@@ -109,4 +109,20 @@ class DashboardPresenterTest {
   void aBreakEvenHoldingShowsNoGain() {
     assertEquals("+$0.00 (+0.0%)", DashboardPresenter.formatGain(-0.001, -0.00001));
   }
+
+  @Test
+  void cashMovesShowAsDepositsAndWithdrawals() {
+    DashboardViewModel viewModel = new DashboardViewModel();
+    DashboardPresenter presenter = new DashboardPresenter(viewModel);
+    List<TransactionSummary> trades =
+        List.of(
+            new TransactionSummary("w", LocalDate.of(2026, 3, 2), "SELL", "CASH", 200, 1),
+            new TransactionSummary("d", LocalDate.of(2026, 3, 1), "BUY", "CASH", 500, 1));
+
+    presenter.prepareSuccessView(
+        new AddTransactionOutputData(300, Map.of(), List.of(), List.of(), "", trades));
+
+    assertEquals("WITHDRAW", viewModel.getState().getTransactionTable().get(0).getType());
+    assertEquals("DEPOSIT", viewModel.getState().getTransactionTable().get(1).getType());
+  }
 }

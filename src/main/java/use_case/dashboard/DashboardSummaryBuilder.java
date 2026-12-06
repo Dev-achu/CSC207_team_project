@@ -3,11 +3,8 @@ package use_case.dashboard;
 import entity.AssetClass;
 import entity.Holding;
 import entity.Portfolio;
-<<<<<<< HEAD
-import entity.Transaction;
-=======
 import entity.Security;
->>>>>>> main
+import entity.Transaction;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;

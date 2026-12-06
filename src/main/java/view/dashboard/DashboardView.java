@@ -296,30 +296,21 @@ public class DashboardView extends JPanel {
       showError("Please log in to add transactions.");
       return;
     }
-<<<<<<< HEAD
-    if (tickerField.getText().isBlank()) {
+    boolean cash = cashSelected();
+    if (!cash && tickerField.getText().isBlank()) {
       showError("Please enter a ticker, like AAPL.");
       return;
     }
     Double quantity = parseNumber(quantityField.getText(), false);
     if (quantity == null) {
-      showError("Quantity must be a number, like 10 or 2.5.");
-=======
-    double quantity;
-    double price;
-    LocalDate date;
-    boolean cash = cashSelected();
-    try {
-      quantity = Double.parseDouble(quantityField.getText().trim());
-    } catch (NumberFormatException e) {
       showError(
           cash
               ? "Amount must be a number, like 500 or 1250.50."
               : "Quantity must be a number, like 10 or 2.5.");
->>>>>>> main
       return;
     }
-    Double price = parseNumber(priceField.getText(), true);
+    // Cash is always worth $1, so its (disabled) price box is never read.
+    Double price = cash ? Double.valueOf(1.0) : parseNumber(priceField.getText(), true);
     if (price == null) {
       showError("Price must be a number, like 150 or 99.95.");
       return;
@@ -342,16 +333,23 @@ public class DashboardView extends JPanel {
     String assetType = ASSET_TYPE_NAMES[Math.max(assetTypeBox.getSelectedIndex(), 0)];
     waitingForAdd = true;
     pendingSuccess =
-        (type.equals("BUY") ? "Bought " : "Sold ")
-            + quantityField.getText().trim()
-            + " "
-            + ticker.trim().toUpperCase(java.util.Locale.ROOT)
-            + ".";
+        cash
+            ? String.format(
+                java.util.Locale.CANADA,
+                "%s $%,.2f.",
+                type.equals("BUY") ? "Deposited" : "Withdrew",
+                quantity)
+            : (type.equals("BUY") ? "Bought " : "Sold ")
+                + quantityField.getText().trim()
+                + " "
+                + ticker.trim().toUpperCase(java.util.Locale.ROOT)
+                + ".";
     final double shares = quantity;
     final double perShare = price;
     runMarketTask(
-<<<<<<< HEAD
-        () -> addTransactionController.execute(username, ticker, type, shares, perShare, date));
+        () ->
+            addTransactionController.execute(
+                username, ticker, type, shares, perShare, date, assetType));
   }
 
   /** Asks for confirmation, then deletes the selected trade from the history. */
@@ -410,11 +408,6 @@ public class DashboardView extends JPanel {
     } catch (NumberFormatException e) {
       return null;
     }
-=======
-        () ->
-            addTransactionController.execute(
-                username, ticker, type, quantity, price, date, assetType));
->>>>>>> main
   }
 
   /** Asks the controller to show the logged-in user's current dashboard. */
@@ -626,12 +619,9 @@ public class DashboardView extends JPanel {
   }
 
   private void resetForm() {
-<<<<<<< HEAD
     tickerSuggestions.hide();
-=======
     assetTypeBox.setSelectedIndex(0);
     applyAssetType();
->>>>>>> main
     tickerField.setText("");
     typeBox.setSelectedIndex(0);
     quantityField.setText("");
@@ -639,7 +629,6 @@ public class DashboardView extends JPanel {
     dateField.setText(LocalDate.now().toString());
   }
 
-<<<<<<< HEAD
   /** Pre-fills the transaction form from the double-clicked holding row. */
   private void prefillFromSelectedHolding() {
     int viewRow = holdingsTable.getSelectedRow();
@@ -677,7 +666,8 @@ public class DashboardView extends JPanel {
     }
     double parsed = Double.parseDouble(number.group().replace(",", ""));
     return text.startsWith("-") ? -Math.abs(parsed) : parsed;
-=======
+  }
+
   private boolean cashSelected() {
     return assetTypeBox.getSelectedIndex() == CASH_INDEX;
   }
@@ -705,7 +695,6 @@ public class DashboardView extends JPanel {
     priceField.setText(cash ? "1.00" : "");
     tickerField.setEnabled(!cash);
     priceField.setEnabled(!cash);
->>>>>>> main
   }
 
   // ---- building the layout ----
@@ -794,19 +783,6 @@ public class DashboardView extends JPanel {
     c.anchor = GridBagConstraints.LAST_LINE_START;
     c.fill = GridBagConstraints.HORIZONTAL;
     c.insets = new Insets(0, 0, 0, 12);
-<<<<<<< HEAD
-    addLabelledField(fields, c, 0, "Ticker", tickerField, 1.0);
-    addLabelledField(fields, c, 1, "Buy or sell", typeBox, 0.6);
-    addLabelledField(fields, c, 2, "Quantity", quantityField, 0.8);
-    addLabelledField(fields, c, 3, "Price per share", priceField, 1.0);
-    addLabelledField(fields, c, 4, "Date (YYYY-MM-DD)", dateField, 1.2);
-    tickerField.setToolTipText("Security ticker symbol, e.g. AAPL, MSFT, BND, RY.TRT");
-    quantityField.setToolTipText("Number of shares, e.g. 10 or 2.5");
-    priceField.setToolTipText("Execution price per share, e.g. 150.00");
-    dateField.setToolTipText("Trade date in YYYY-MM-DD format");
-    refreshButton.setToolTipText("Fetch the latest market prices for your holdings");
-    c.gridx = 5;
-=======
     addLabelledField(fields, c, 0, AppStyle.caption("Asset type"), assetTypeBox, 0.9);
     addLabelledField(fields, c, 1, AppStyle.caption("Ticker"), tickerField, 0.9);
     addLabelledField(fields, c, 2, typeCaption, typeBox, 0.8);
@@ -814,8 +790,14 @@ public class DashboardView extends JPanel {
     addLabelledField(fields, c, 4, priceCaption, priceField, 0.9);
     addLabelledField(fields, c, 5, AppStyle.caption("Date (YYYY-MM-DD)"), dateField, 1.1);
     assetTypeBox.addActionListener(e -> applyAssetType());
+    assetTypeBox.setToolTipText(
+        "Leave on Auto-detect, or choose Cash to deposit or withdraw money");
+    tickerField.setToolTipText("Security ticker symbol, e.g. AAPL, MSFT, BND, RY.TRT");
+    quantityField.setToolTipText("Number of shares, e.g. 10 or 2.5");
+    priceField.setToolTipText("Execution price per share, e.g. 150.00");
+    dateField.setToolTipText("Trade date in YYYY-MM-DD format");
+    refreshButton.setToolTipText("Fetch the latest market prices for your holdings");
     c.gridx = 6;
->>>>>>> main
     c.gridy = 1;
     c.weightx = 0;
     c.insets = new Insets(0, 4, 0, 0);
@@ -1080,7 +1062,7 @@ public class DashboardView extends JPanel {
     }
   }
 
-  /** Striped rows, numbers right-aligned, and BUY in green and SELL in red. */
+  /** Striped rows, numbers right-aligned, and money in (green) or out (red). */
   private static final class HistoryCellRenderer extends DefaultTableCellRenderer {
     @Override
     public Component getTableCellRendererComponent(
@@ -1094,7 +1076,8 @@ public class DashboardView extends JPanel {
         cell.setBackground(row % 2 == 0 ? Color.WHITE : AppStyle.TABLE_STRIPE);
         Color text = AppStyle.TEXT;
         if (column == 1) {
-          text = "SELL".equals(value) ? AppStyle.ERROR_TEXT : AppStyle.SUCCESS_TEXT;
+          boolean out = "SELL".equals(value) || "WITHDRAW".equals(value);
+          text = out ? AppStyle.ERROR_TEXT : AppStyle.SUCCESS_TEXT;
         }
         cell.setForeground(text);
       }

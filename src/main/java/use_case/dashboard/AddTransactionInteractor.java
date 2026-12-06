@@ -5,13 +5,10 @@ import entity.Portfolio;
 import entity.Security;
 import entity.Transaction;
 import entity.TransactionType;
-<<<<<<< HEAD
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
-=======
->>>>>>> main
 import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -23,20 +20,15 @@ import use_case.PortfolioRepository;
  * UC2 Portfolio Dashboard: adds a buy or sell transaction to the user's portfolio, then reports the
  * portfolio's total value and allocation by asset class.
  *
-<<<<<<< HEAD
- * <p>Error cases: missing or unknown ticker, a trade dated in the future, selling more than was
- * owned on the trade date (or more than later sells leave room for), non-positive quantity or
- * price, and a failed price fetch (handled by falling back to the last traded price rather than
- * failing).
-=======
  * <p>The user may choose the asset class (for example to record a commodity fund), or leave it to
  * be detected from the ticker. Cash is a special case: it needs no ticker lookup, its quantity is a
  * dollar amount, and its price is always $1, so a BUY is a deposit and a SELL is a withdrawal.
  *
- * <p>Error cases: unknown ticker or asset class, selling (or withdrawing) more than is owned,
- * non-positive quantity or price, and a failed price fetch (handled by falling back to the last
- * traded price rather than failing).
->>>>>>> main
+ * <p>Error cases: missing or unknown ticker, a ticker that cannot be checked right now (the real
+ * reason is shown), an unknown asset class, a trade dated in the future, selling (or withdrawing)
+ * more than was owned on the trade date or more than later sells leave room for, non-positive
+ * quantity or price, and a failed price fetch (handled by falling back to the last traded price
+ * rather than failing).
  */
 public class AddTransactionInteractor implements AddTransactionInputBoundary {
   private static final double QUANTITY_EPSILON = 1e-9;
@@ -81,14 +73,6 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
       presenter.prepareFailView("Select a transaction type.");
       return;
     }
-<<<<<<< HEAD
-    if (inputData.getTicker() == null || inputData.getTicker().isBlank()) {
-      presenter.prepareFailView("Please enter a ticker, like AAPL.");
-      return;
-    }
-    if (!Double.isFinite(inputData.getQuantity()) || inputData.getQuantity() <= 0) {
-      presenter.prepareFailView("Quantity must be greater than 0.");
-=======
     AssetClass chosenClass;
     try {
       chosenClass = parseAssetClass(inputData.getAssetClass());
@@ -97,10 +81,13 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
           "Unknown asset class: "
               + inputData.getAssetClass()
               + ". Use one of STOCK, BOND, COMMODITY, CASH.");
->>>>>>> main
       return;
     }
     boolean cash = chosenClass == AssetClass.CASH || Security.isCashTicker(inputData.getTicker());
+    if (!cash && (inputData.getTicker() == null || inputData.getTicker().isBlank())) {
+      presenter.prepareFailView("Please enter a ticker, like AAPL.");
+      return;
+    }
     if (!Double.isFinite(inputData.getQuantity()) || inputData.getQuantity() <= 0) {
       presenter.prepareFailView(
           cash ? "Amount must be greater than 0." : "Quantity must be greater than 0.");
@@ -124,23 +111,6 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
       return;
     }
 
-<<<<<<< HEAD
-    // 2. Look up the ticker.
-    String ticker =
-        inputData.getTicker() == null ? "" : inputData.getTicker().strip().toUpperCase(Locale.ROOT);
-    Security security;
-    try {
-      security = stockDataAccess.findSecurity(ticker);
-    } catch (PriceUnavailableException failure) {
-      // The ticker may be fine; the data source just could not answer (e.g. API limit reached).
-      presenter.prepareFailView(
-          "Could not check " + ticker + " right now. " + failure.getMessage());
-      return;
-    }
-    if (security == null) {
-      presenter.prepareFailView("Unknown ticker: " + ticker);
-      return;
-=======
     // 2. Work out the security: cash needs no lookup; anything else is looked up by ticker.
     Security security;
     double price;
@@ -152,7 +122,15 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
           inputData.getTicker() == null
               ? ""
               : inputData.getTicker().strip().toUpperCase(Locale.ROOT);
-      Security found = stockDataAccess.findSecurity(ticker);
+      Security found;
+      try {
+        found = stockDataAccess.findSecurity(ticker);
+      } catch (PriceUnavailableException failure) {
+        // The ticker may be fine; the data source just could not answer (e.g. API limit reached).
+        presenter.prepareFailView(
+            "Could not check " + ticker + " right now. " + failure.getMessage());
+        return;
+      }
       if (found == null) {
         presenter.prepareFailView("Unknown ticker: " + ticker);
         return;
@@ -163,7 +141,6 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
               ? found
               : new Security(found.getTicker(), found.getName(), chosenClass);
       price = inputData.getPrice();
->>>>>>> main
     }
     String ticker = security.getTicker();
 
@@ -203,39 +180,19 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
       portfolio = new Portfolio(UUID.randomUUID().toString(), username, "My Portfolio");
     }
 
-<<<<<<< HEAD
-    // 4. A user cannot sell shares they did not own on the trade date, and a back-dated sell must
-    // not take shares that a later sell already used.
+    // 4. A user cannot sell shares (or withdraw cash) they did not own on the trade date, and a
+    // back-dated sell must not take shares that a later sell already used.
     if (inputData.getType() == TransactionType.SELL) {
       LocalDate date = inputData.getDate();
       double sellable = portfolio.getQuantitySellableOn(ticker, date);
       if (inputData.getQuantity() > sellable + QUANTITY_EPSILON) {
-        presenter.prepareFailView(sellFailure(portfolio, ticker, date, inputData.getQuantity()));
+        if (security.isCash()) {
+          presenter.prepareFailView(cashFailure(portfolio, ticker, date, inputData.getQuantity()));
+        } else {
+          presenter.prepareFailView(sellFailure(portfolio, ticker, date, inputData.getQuantity()));
+        }
         return null;
       }
-=======
-    // 4. A user cannot sell shares they do not own.
-    if (inputData.getType() == TransactionType.SELL
-        && inputData.getQuantity() > portfolio.getQuantityOwned(ticker) + QUANTITY_EPSILON) {
-      if (security.isCash()) {
-        presenter.prepareFailView(
-            String.format(
-                Locale.CANADA,
-                "Cannot withdraw $%,.2f: you only have $%,.2f in cash.",
-                inputData.getQuantity(),
-                portfolio.getQuantityOwned(ticker)));
-        return null;
-      }
-      presenter.prepareFailView(
-          "Cannot sell "
-              + formatQuantity(inputData.getQuantity())
-              + " "
-              + ticker
-              + ": you only own "
-              + formatQuantity(portfolio.getQuantityOwned(ticker))
-              + ".");
-      return null;
->>>>>>> main
     }
 
     if (inputData.getType() == TransactionType.BUY
@@ -267,16 +224,6 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
     return portfolio;
   }
 
-<<<<<<< HEAD
-  /** Explains why a sell was refused, in terms of what the user owned on the trade date. */
-  private static String sellFailure(
-      Portfolio portfolio, String ticker, LocalDate date, double quantity) {
-    String attempt =
-        "Cannot sell " + formatQuantity(quantity) + " " + ticker + " on " + date + ": ";
-    double ownedThen = portfolio.getQuantityOwnedOn(ticker, date);
-    if (quantity > ownedThen + QUANTITY_EPSILON) {
-      return attempt + "you only owned " + formatQuantity(ownedThen) + " on that date.";
-=======
   /**
    * Converts the user's asset class choice to an asset class.
    *
@@ -291,11 +238,31 @@ public class AddTransactionInteractor implements AddTransactionInputBoundary {
     return AssetClass.valueOf(name.strip().toUpperCase(Locale.ROOT));
   }
 
-  /** Shows whole numbers without ".0", e.g. 10 instead of 10.0. */
-  private static String formatQuantity(double quantity) {
-    if (quantity == Math.floor(quantity)) {
-      return String.valueOf((long) quantity);
->>>>>>> main
+  /** Explains why a withdrawal was refused, mentioning the date only when it matters. */
+  private static String cashFailure(
+      Portfolio portfolio, String ticker, LocalDate date, double amount) {
+    double available = portfolio.getQuantitySellableOn(ticker, date);
+    double balance = portfolio.getQuantityOwned(ticker);
+    if (Math.abs(available - balance) <= QUANTITY_EPSILON) {
+      return String.format(
+          Locale.CANADA, "Cannot withdraw $%,.2f: you only have $%,.2f in cash.", amount, balance);
+    }
+    return String.format(
+        Locale.CANADA,
+        "Cannot withdraw $%,.2f on %s: only $%,.2f of your cash was available then.",
+        amount,
+        date,
+        available);
+  }
+
+  /** Explains why a sell was refused, in terms of what the user owned on the trade date. */
+  private static String sellFailure(
+      Portfolio portfolio, String ticker, LocalDate date, double quantity) {
+    String attempt =
+        "Cannot sell " + formatQuantity(quantity) + " " + ticker + " on " + date + ": ";
+    double ownedThen = portfolio.getQuantityOwnedOn(ticker, date);
+    if (quantity > ownedThen + QUANTITY_EPSILON) {
+      return attempt + "you only owned " + formatQuantity(ownedThen) + " on that date.";
     }
     return attempt
         + "your later sells already use those shares (you can sell at most "

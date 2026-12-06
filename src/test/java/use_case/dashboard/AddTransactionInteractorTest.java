@@ -188,28 +188,16 @@ class AddTransactionInteractorTest {
     assertEquals("AAPL", presenter.successData.getStalePriceTickers().get(0));
   }
 
-<<<<<<< HEAD
   private RecordingPresenter runOn(
       String ticker, TransactionType type, double quantity, LocalDate date) {
     RecordingPresenter presenter = new RecordingPresenter();
     Clock today = Clock.fixed(DATE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
     new AddTransactionInteractor(repository, stockData, presenter, today)
         .execute(new AddTransactionInputData("ryan", ticker, type, quantity, 100, date));
-=======
-  // ---- choosing the asset class: cash and commodities ----
-
-  private RecordingPresenter runAs(
-      String assetClass, String ticker, TransactionType type, double quantity, double price) {
-    RecordingPresenter presenter = new RecordingPresenter();
-    new AddTransactionInteractor(repository, stockData, presenter)
-        .execute(
-            new AddTransactionInputData("ryan", ticker, type, quantity, price, DATE, assetClass));
->>>>>>> main
     return presenter;
   }
 
   @Test
-<<<<<<< HEAD
   void aTradeDatedInTheFutureFails() {
     RecordingPresenter presenter = runOn("AAPL", TransactionType.BUY, 1, DATE.plusDays(1));
 
@@ -245,7 +233,46 @@ class AddTransactionInteractorTest {
     assertEquals(
         "Cannot sell 5 AAPL on 2026-03-01: your later sells already use those shares "
             + "(you can sell at most 2 on that date).",
-=======
+        presenter.failMessage);
+  }
+
+  @Test
+  void aMissingTickerIsReportedFirst() {
+    RecordingPresenter presenter = run("  ", TransactionType.BUY, 1, 100);
+
+    assertEquals("Please enter a ticker, like AAPL.", presenter.failMessage);
+  }
+
+  @Test
+  void tinyQuantitiesAreNotShownInScientificNotation() {
+    assertEquals("0.0000001", AddTransactionInteractor.formatQuantity(0.0000001));
+    assertEquals("3.0000001", AddTransactionInteractor.formatQuantity(3.0000001000000003));
+    assertEquals("10", AddTransactionInteractor.formatQuantity(10.0));
+  }
+
+  @Test
+  void theHistoryListsTradesNewestFirst() {
+    runOn("AAPL", TransactionType.BUY, 10, LocalDate.of(2026, 1, 1));
+    RecordingPresenter presenter = runOn("BND", TransactionType.BUY, 5, LocalDate.of(2026, 2, 1));
+
+    assertEquals(2, presenter.successData.getTransactions().size());
+    assertEquals("BND", presenter.successData.getTransactions().get(0).getTicker());
+    assertEquals(500, presenter.successData.getTransactions().get(0).getTotal(), DELTA);
+    assertEquals("AAPL", presenter.successData.getTransactions().get(1).getTicker());
+  }
+
+  // ---- choosing the asset class: cash and commodities ----
+
+  private RecordingPresenter runAs(
+      String assetClass, String ticker, TransactionType type, double quantity, double price) {
+    RecordingPresenter presenter = new RecordingPresenter();
+    new AddTransactionInteractor(repository, stockData, presenter)
+        .execute(
+            new AddTransactionInputData("ryan", ticker, type, quantity, price, DATE, assetClass));
+    return presenter;
+  }
+
+  @Test
   void depositingCashNeedsNoTickerLookupAndIsWorthOneDollarPerUnit() {
     // The stub knows no "CASH" ticker and has no price for it: cash must not need either.
     RecordingPresenter presenter = runAs("CASH", "", TransactionType.BUY, 500, 0);
@@ -310,35 +337,10 @@ class AddTransactionInteractorTest {
 
     assertEquals(
         "Unknown asset class: CRYPTO. Use one of STOCK, BOND, COMMODITY, CASH.",
->>>>>>> main
         presenter.failMessage);
   }
 
   @Test
-<<<<<<< HEAD
-  void aMissingTickerIsReportedFirst() {
-    RecordingPresenter presenter = run("  ", TransactionType.BUY, 1, 100);
-
-    assertEquals("Please enter a ticker, like AAPL.", presenter.failMessage);
-  }
-
-  @Test
-  void tinyQuantitiesAreNotShownInScientificNotation() {
-    assertEquals("0.0000001", AddTransactionInteractor.formatQuantity(0.0000001));
-    assertEquals("3.0000001", AddTransactionInteractor.formatQuantity(3.0000001000000003));
-    assertEquals("10", AddTransactionInteractor.formatQuantity(10.0));
-  }
-
-  @Test
-  void theHistoryListsTradesNewestFirst() {
-    runOn("AAPL", TransactionType.BUY, 10, LocalDate.of(2026, 1, 1));
-    RecordingPresenter presenter = runOn("BND", TransactionType.BUY, 5, LocalDate.of(2026, 2, 1));
-
-    assertEquals(2, presenter.successData.getTransactions().size());
-    assertEquals("BND", presenter.successData.getTransactions().get(0).getTicker());
-    assertEquals(500, presenter.successData.getTransactions().get(0).getTotal(), DELTA);
-    assertEquals("AAPL", presenter.successData.getTransactions().get(1).getTicker());
-=======
   void cashCanBeAddedToACanadianPortfolio() {
     stockData.add(new Security("XIU.TO", "iShares S&P/TSX 60", AssetClass.STOCK), 38);
     run("XIU.TO", TransactionType.BUY, 10, 38);
@@ -347,6 +349,5 @@ class AddTransactionInteractorTest {
 
     assertNull(presenter.failMessage);
     assertEquals(480, presenter.successData.getTotalValue(), DELTA);
->>>>>>> main
   }
 }

@@ -81,7 +81,7 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
           new TransactionTableRow(
               trade.getId(),
               trade.getDate().toString(),
-              trade.getType(),
+              describeType(trade),
               trade.getTicker(),
               formatQuantity(trade.getQuantity()),
               formatMoney(trade.getPrice()),
@@ -128,6 +128,14 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
     DecimalFormat format =
         new DecimalFormat("#,##0.####", DecimalFormatSymbols.getInstance(Locale.CANADA));
     return format.format(quantity);
+  }
+
+  /** Cash moves are shown as deposits and withdrawals rather than buys and sells. */
+  private static String describeType(TransactionSummary trade) {
+    if (!"CASH".equals(trade.getTicker())) {
+      return trade.getType();
+    }
+    return "BUY".equals(trade.getType()) ? "DEPOSIT" : "WITHDRAW";
   }
 
   /** Formats a gain or loss with its sign and percentage, e.g. "+$440.00 (+26.7%)". */
