@@ -287,7 +287,8 @@ public final class AlphaVantageStockDataAccess
       boolean freshDaily = !daily.isEmpty() && freshPrice(symbol, DatabaseMarketDataCache.DAILY);
       boolean freshQuote = !quote.isEmpty() && freshPrice(symbol, DatabaseMarketDataCache.QUOTE);
       if (best != null && (freshDaily || freshQuote)) {
-        return new Price(best.getClose(), true);
+        // A price saved moments ago is still current; only warn when the close itself is old.
+        return new Price(best.getClose(), !best.getDate().isAfter(today.minusDays(4)));
       }
       try {
         // Fetch TIME_SERIES_DAILY once so Dashboard, Stock Lookup, Performance, and Rebalance

@@ -1,6 +1,7 @@
 package data_access;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -133,6 +134,32 @@ class AlphaVantageFreeTierTest {
 
     // Usage count persisted in SQLite survives new cache instances.
     assertEquals(1, cache.apiRequestsSince(NOW.minusSeconds(60)));
+  }
+
+  @Test
+  void recentlySavedPriceIsNotFlaggedAsOld() throws Exception {
+    DatabaseMarketDataCache cache =
+        new DatabaseMarketDataCache(new DatabaseConnection(tempDir.resolve("fresh.db")));
+    MutableClock clock = new MutableClock();
+    List<String> functions = new ArrayList<>();
+    AlphaVantageStockDataAccess client =
+        new AlphaVantageStockDataAccess(
+            "test-key",
+            clock,
+            uri -> {
+              functions.add(uri.getQuery());
+              return DAILY;
+            },
+            cache);
+
+    // Adding a trade checks the ticker first, which saves today's prices.
+    client.getMarketPrice("AAPL");
+    // The dashboard then values the holding from that saved price: no API call, and no
+    // "could not fetch current prices" warning, because the close is from today.
+    var price = client.getMarketPrice("AAPL");
+    assertEquals(210.0, price.close, 1e-6);
+    assertFalse(price.saved);
+    assertEquals(1, functions.size());
   }
 
   @Test
