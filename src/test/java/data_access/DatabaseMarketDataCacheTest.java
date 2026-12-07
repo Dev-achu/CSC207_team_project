@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -50,18 +51,24 @@ class DatabaseMarketDataCacheTest {
     assertEquals(195.25, online.getMarketPrice("AAPL").close);
     assertEquals(List.of("function=TIME_SERIES_DAILY"), requests);
 
+    MutableClock offlineClock = new MutableClock();
     AlphaVantageStockDataAccess offline =
         new AlphaVantageStockDataAccess(
             "",
-            new MutableClock(),
+            offlineClock,
             uri -> fail("Offline lookup must never send a request"),
             new DatabaseMarketDataCache(new DatabaseConnection(file)));
     var lookup = offline.lookup("AAPL");
     assertFalse(lookup.isDemoData());
     assertTrue(lookup.getSourceNotice().contains("saved closing prices"));
-    assertTrue(offline.getMarketPrice("AAPL").saved);
+    // Today's saved close is still current, so it is not flagged as old.
+    assertFalse(offline.getMarketPrice("AAPL").saved);
     assertEquals(195.25, offline.getPriceHistory("AAPL", DAY, DAY).get(0).getClose());
     assertThrows(StockDataException.class, () -> offline.lookup("MSFT"));
+
+    // A week later, with no way to refresh, the same close is flagged as an old price.
+    offlineClock.now = NOW.plus(Duration.ofDays(7));
+    assertTrue(offline.getMarketPrice("AAPL").saved);
   }
 
   @Test
